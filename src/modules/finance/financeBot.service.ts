@@ -64,6 +64,7 @@ const HELP = [
   '`/lunas 12` tandai invoice #12 lunas hari ini',
   '`/lunas 12 15 3 nov` tandai beberapa, tanggal bayar 3 Nov',
   '`/batal-lunas 12` batalkan tanda lunas',
+  '`/hapus 12` hapus invoice #12 (salah bikin/revisi, ada konfirmasi)',
   '`/omset [periode]` · `/profit [periode]` · `/rekap [periode]`',
   '`/piutang` total tagihan belum dibayar',
   '',
@@ -132,6 +133,23 @@ async function markPaid(tenantId: string, args: string[], paid: boolean): Promis
   }
   if (docs.length) scheduleFinanceSheetSync(tenantId)
   return out.join('\n')
+}
+
+/** /hapus 12 → minta konfirmasi; /hapus 12 ya → hapus (sama dengan 🗑 di menu Invoice). Nomor invoice yang terhapus tidak dipakai ulang. */
+async function deleteInvoice(tenantId: string, args: string[]): Promise<string> {
+  const id = args[0] ? parseShortId(args[0]) : null
+  if (id === null) return '❌ Tulis ID invoice-nya, mis. `/hapus 12`. Lihat ID lewat `/belum-lunas`.'
+  await ensureInvoiceShortIds(tenantId)
+  const doc = await DocumentModel.findOne({ tenantId, type: 'invoice', shortId: id })
+  if (!doc) return `❌ #${id} tidak ditemukan`
+  const label = `#${id} ${String(doc.data.number ?? '')}`
+  if (args[1]?.toLowerCase() !== 'ya') {
+    const paid = (doc.data.recap as InvoiceRecap | undefined)?.status === 'paid'
+    return `⚠️ Hapus invoice ${label}${paid ? ' (sudah LUNAS)' : ''}? Tidak bisa dibatalkan.\nKetik \`/hapus ${id} ya\` untuk konfirmasi.`
+  }
+  await DocumentModel.deleteOne({ _id: doc._id, tenantId })
+  scheduleFinanceSheetSync(tenantId)
+  return `🗑 Invoice ${label} dihapus.`
 }
 
 async function summary(tenantId: string, period: Period, kind: 'omset' | 'profit' | 'rekap'): Promise<string> {
@@ -236,7 +254,7 @@ async function advanceSummary(tenantId: string): Promise<string> {
 export async function handleFinanceCommand(text: string): Promise<string | null> {
   const [head, ...rest] = text.trim().split(/\s+/)
   const cmd = head.toLowerCase()
-  const known = ['/talang', '/talangan', '/bayar', '/catatan', '/lunas', '/belum-lunas', '/belumlunas', '/batal-lunas', '/omset', '/profit', '/piutang', '/rekap', '/keuangan', '/panduan', '/help']
+  const known = ['/talang', '/talangan', '/bayar', '/catatan', '/lunas', '/belum-lunas', '/belumlunas', '/batal-lunas', '/hapus', '/omset', '/profit', '/piutang', '/rekap', '/keuangan', '/panduan', '/help']
   if (!known.includes(cmd)) return null
   const tenantId = String((await getDefaultTenant())._id)
   const arg = rest.join(' ')
@@ -248,6 +266,7 @@ export async function handleFinanceCommand(text: string): Promise<string | null>
   if (cmd === '/bayar') return setAdvanceOrPaid(tenantId, rest, 'paidAmount')
   if (cmd === '/catatan') return setNote(tenantId, rest)
   if (cmd === '/batal-lunas') return markPaid(tenantId, rest, false)
+  if (cmd === '/hapus') return deleteInvoice(tenantId, rest)
   if (cmd === '/lunas' && rest[0] && parseShortId(rest[0].replace(/,$/, '')) !== null) return markPaid(tenantId, rest, true)
   if (cmd === '/belum-lunas' || cmd === '/belumlunas') {
     const rows = (await invoiceRows(tenantId)).filter((r) => !r.paid).sort((a, b) => Number(b.overdue) - Number(a.overdue) || (a.dueDate || '9').localeCompare(b.dueDate || '9'))
