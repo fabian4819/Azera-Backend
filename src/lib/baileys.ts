@@ -6,6 +6,7 @@ import makeWASocket, {
   proto,
   CacheStore,
   jidNormalizedUser,
+  fetchLatestWaWebVersion,
 } from '@whiskeysockets/baileys'
 import pino from 'pino'
 import path from 'path'
@@ -204,11 +205,14 @@ class WaBot {
 
     try {
       const { state, saveCreds } = await useMultiFileAuthState(this.authDir)
+      // Versi WA Web bawaan Baileys basi → WA menolak koneksi (405, semua bot putus 30 Nov 2026).
+      // Ambil versi terbaru dari web.whatsapp.com; gagal fetch → pakai bawaan Baileys.
+      const { version } = await fetchLatestWaWebVersion({})
 
       // syncFullHistory: minta riwayat chat lengkap dari WhatsApp saat pairing (default Baileys cuma
       // kirim window singkat), supaya inbox dashboard bisa terisi histori lama, bukan cuma pesan baru.
       const sock = makeWASocket({
-        auth: state, logger, syncFullHistory: !this.ephemeral && !this.sendOnly,
+        auth: state, version, logger, syncFullHistory: !this.ephemeral && !this.sendOnly,
         getMessage: (key) => this.getMessage(key),
         msgRetryCounterCache: this.retryCache,
         maxMsgRetryCount: 2,
