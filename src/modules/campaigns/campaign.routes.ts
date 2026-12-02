@@ -32,7 +32,7 @@ import { getTemplate, renderTemplate } from '../whatsapp/template.service'
 import { transitionWorkflow, WorkflowTransitionError } from './workflow.service'
 import WorkflowAudit from './workflowAudit.model'
 import { buildSheetView, SHEET_KINDS, SheetKind } from './sheetView.service'
-import { getCampaignTabUrl, listWorkbookTabs, readWorkbookTabs } from '../../lib/googleSheets'
+import { getCampaignTabUrl, listWorkbookTabs, readWorkbookTabs, renameDriveFile } from '../../lib/googleSheets'
 import { scheduleWorkbookSync, workbookTabUrl, releaseSheetHooks, CLIENT_TABS } from './campaignWorkbook.service'
 import { matchClientRows } from './clientSheetMatch'
 import { deleteCampaigns } from './campaignDelete.service'
@@ -531,6 +531,10 @@ router.patch('/:id', async (req: AuthRequest, res: Response) => {
     if ('columnOrder' in updates) updates.columnOrder = sanitizeColumnOrder(updates.columnOrder)
     if ('waSenders' in updates) updates.waSenders = sanitizeWaSenders(updates.waSenders)
     if ('applyFields' in updates) updates.applyFields = sanitizeApplyFields((updates.applyFields || {}) as Record<string, unknown>)
+    if ('name' in updates) {
+      updates.name = typeof updates.name === 'string' ? updates.name.trim() : ''
+      if (!updates.name) { res.status(400).json({ message: 'Nama campaign wajib diisi' }); return }
+    }
     if ('approvalFlow' in updates && !APPROVAL_FLOWS.includes(updates.approvalFlow as never)) { res.status(400).json({ message: 'Skema approval tidak dikenal' }); return }
     const before = await Campaign.findOne({ _id: req.params.id, tenantId: req.auth!.tenantId })
     if (!before) { res.status(404).json({ message: 'Not found' }); return }
@@ -545,6 +549,14 @@ router.patch('/:id', async (req: AuthRequest, res: Response) => {
     if (campaign.approvalFlow === 'client_only' && before.approvalFlow !== 'client_only') {
       const pending = await Application.find({ tenantId: req.auth!.tenantId, campaignId: campaign._id, status: 'pending' }).select('_id')
       for (const a of pending) await decideApplication(req.auth!.tenantId!, String(a._id), 'accepted')
+    }
+    // Nama diganti: folder & spreadsheet di Drive ikut (judul dipakai saat dibuat, lihat campaignWorkbook.service.ts).
+    // Sinkron sheet pakai ID, jadi aman; link apply (applySlug) sengaja tidak berubah supaya link yang sudah disebar tetap jalan.
+    if (campaign.name !== before.name) {
+      const renames: [string | undefined, string][] = [
+        [campaign.driveFolderId, campaign.name], [campaign.spreadsheetId, `${campaign.name} | AZERA`], [campaign.clientSpreadsheetId, `${campaign.name} | Client`],
+      ]
+      for (const [id, title] of renames) if (id) renameDriveFile(id, title).catch((err) => console.error('Drive rename error:', err))
     }
     scheduleWorkbookSync(req.auth!.tenantId, campaign._id) // form kustom / kolom progress mengubah kolom spreadsheet
     if (['completed', 'cancelled'].includes(String(updates.status))) {

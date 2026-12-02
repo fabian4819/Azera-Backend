@@ -303,6 +303,12 @@ export async function createCampaignFolder(name: string): Promise<string | null>
   return res.data.id
 }
 
+/** Ganti nama file/folder Drive (nama campaign diedit) */
+export async function renameDriveFile(fileId: string, name: string): Promise<void> {
+  if (!getSheetsClient() || !auth) return
+  await auth.request({ url: `https://www.googleapis.com/drive/v3/files/${fileId}`, method: 'PATCH', params: { supportsAllDrives: true, fields: 'id' }, data: { name } })
+}
+
 /** Pindahkan file Drive ke folder lain (dipakai: spreadsheet campaign lama yang dibuat di root Shared Drive). */
 export async function moveDriveFile(fileId: string, folderId: string): Promise<void> {
   if (!getSheetsClient() || !auth) return
