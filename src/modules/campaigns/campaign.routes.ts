@@ -97,6 +97,14 @@ function hideBudgetIfAdmin<T extends { budget?: unknown }>(req: AuthRequest, obj
   return obj
 }
 
+// Pertanyaan terakhir otomatis di form Apply campaign baru; field custom biasa, jadi teksnya bisa diedit/dihapus admin
+const TALENT_CONFIRM_FIELD = {
+  id: 'talent-confirm', label: 'Konfirmasi talent', type: 'select' as const, required: true, options: ['Bersedia'],
+  description: '1. Saya bersedia mengikuti aturan brief dari agency\n2. Jika tiba-tiba cancel saat lolos, saya bersedia membayar denda senilai fee/ mencari pengganti yang di approve oleh brand',
+}
+const withTalentConfirm = (fields: { id: string; label?: string }[] = []) =>
+  fields.some((f) => f.id === TALENT_CONFIRM_FIELD.id || /konfirmasi talent/i.test(f.label || '')) ? fields : [...fields, TALENT_CONFIRM_FIELD]
+
 router.post('/', async (req: AuthRequest, res: Response) => {
   try {
     await connectDB()
@@ -135,7 +143,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
       fee: fee || {},
       targetKpi: targetKpi || {},
       feeNote, benefits: benefits || [], requirements: requirements || [], infoLink,
-      customFields: customFields || [],
+      customFields: withTalentConfirm(customFields),
       approvalFlow: APPROVAL_FLOWS.includes(approvalFlow) ? approvalFlow : 'two_step',
       ...(applyFields ? { applyFields: sanitizeApplyFields(applyFields) } : {}),
       applySlug: slugify(name),
