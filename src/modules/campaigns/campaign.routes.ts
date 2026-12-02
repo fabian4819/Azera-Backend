@@ -159,6 +159,31 @@ router.post('/', async (req: AuthRequest, res: Response) => {
 // Duplikat campaign sebagai template job baru: kriteria, form apply, kolom progress, fee & PIC ikut;
 // broadcast (link apply lama), link grup, status & data pendaftar tidak ikut.
 const SKIP_ON_DUPLICATE = ['name', 'briefContent', 'waGroupLink', 'status', 'applyOpen']
+/** Ganti link pendaftaran: applySlug baru, link lama (slug & kode pendek) langsung tidak ketemu (404).
+ * Link di teks broadcast ikut diganti supaya yang disalin admin berikutnya sudah link baru. */
+router.post('/:id/reset-apply-link', async (req: AuthRequest, res: Response) => {
+  try {
+    await connectDB()
+    const campaign = await Campaign.findOne({ _id: req.params.id, tenantId: req.auth!.tenantId })
+    if (!campaign) { res.status(404).json({ message: 'Not found' }); return }
+    const oldSlug = campaign.applySlug
+    const oldCode = shortApplyCode(oldSlug)
+    let slug = slugify(campaign.name)
+    // Kode pendek harus unik antar campaign (dicari lewat akhiran slug)
+    while (shortApplyCode(slug) === oldCode || await Campaign.exists({ tenantId: req.auth!.tenantId, applySlug: { $regex: `-${shortApplyCode(slug)}$` } })) slug = slugify(campaign.name)
+    campaign.applySlug = slug
+    if (campaign.briefContent) {
+      const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      campaign.briefContent = campaign.briefContent.replace(new RegExp(`/apply/(${esc(oldSlug)}|${esc(oldCode)})(?![\\w-])`, 'g'), `/apply/${shortApplyCode(slug)}`)
+    }
+    await campaign.save()
+    res.json(hideBudgetIfAdmin(req, campaign.toJSON()))
+  } catch (err) {
+    console.error('Reset apply link error:', err)
+    res.status(500).json({ message: 'Gagal mengganti link pendaftaran' })
+  }
+})
+
 router.post('/:id/duplicate', async (req: AuthRequest, res: Response) => {
   try {
     await connectDB()
