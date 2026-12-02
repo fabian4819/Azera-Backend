@@ -167,6 +167,7 @@ router.post('/:id/client/brief/upload', uploadAsset.single('file'), async (req: 
 
 // AD-19: halaman publik /apply/:slug, info campaign untuk ditampilkan di landing page
 router.get('/:slug', async (req: Request, res: Response) => {
+  res.set('Cache-Control', 'no-store') // link bisa di-reset/ditutup kapan saja, jangan dipakai dari cache browser
   try {
     await connectDB()
     const tenant = await getDefaultTenant()
