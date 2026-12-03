@@ -270,7 +270,7 @@ router.post('/:slug/apply', async (req: Request, res: Response) => {
     const niches = Array.isArray(req.body.niches) ? req.body.niches.map((n: unknown) => String(n).trim().slice(0, 60)).filter(Boolean).slice(0, 20) : []
     const province = String(req.body.province ?? '').trim().slice(0, 80)
     const city = String(req.body.city ?? '').trim().slice(0, 80)
-    const socialsIn: { platform?: string; username?: string; followers?: unknown }[] = Array.isArray(req.body.socials) ? req.body.socials : []
+    const socialsIn: { platform?: string; username?: string; followers?: unknown; recentViews?: unknown }[] = Array.isArray(req.body.socials) ? req.body.socials : []
     const campaignPlatforms = (campaign.criteria?.platforms || []) as SocialPlatform[]
     const cleanSocial = (platform: SocialPlatform, s?: { username?: string; followers?: unknown }) => {
       const followers = Number(s?.followers)
@@ -305,10 +305,20 @@ router.post('/:slug/apply', async (req: Request, res: Response) => {
       res.status(400).json({ message: `Username & jumlah followers ${badSocial.platform} wajib diisi` })
       return
     }
-    // Recent views Threads: cuma ditanya (dan wajib) kalau admin mengaktifkannya; campaign buzzer tidak
-    const askRecentViews = !limits && campaign.criteria?.threadsRecentViews === true && campaignPlatforms.includes('threads')
-    const recentViews = Number(req.body.threadsRecentViews)
-    if (askRecentViews && !(req.body.threadsRecentViews !== '' && Number.isFinite(recentViews) && recentViews >= 0)) {
+    // Recent views Threads: cuma ditanya kalau admin mengaktifkannya; wajib/opsional diatur di builder form.
+    // Buzzer: per akun Threads (socials[].recentViews), biasa: req.body.threadsRecentViews.
+    const askRecentViews = campaign.criteria?.threadsRecentViews === true && campaignPlatforms.includes('threads')
+    const parseRv = (v: unknown) => (v === '' || v == null ? undefined : Number(v))
+    const rvByAccount = new Map(socialsIn.filter((x) => x.platform === 'threads').map((x) => [accountKeyOf(cleanSocial('threads', x)), parseRv(x.recentViews)]))
+    const mainRv = parseRv(req.body.threadsRecentViews)
+    const rvValues = !askRecentViews ? [] : limits
+      ? buzzerAccounts.filter((a) => a.platform === 'threads').map((a) => rvByAccount.get(accountKeyOf(a)))
+      : [mainRv]
+    if (rvValues.some((v) => v !== undefined && !(Number.isFinite(v) && v >= 0))) {
+      res.status(400).json({ message: 'Recent views Threads harus angka' })
+      return
+    }
+    if (applyFields.threadsRecentViewsRequired !== false && rvValues.some((v) => v === undefined)) {
       res.status(400).json({ message: 'Recent views Threads wajib diisi' })
       return
     }
@@ -405,7 +415,10 @@ router.post('/:slug/apply', async (req: Request, res: Response) => {
         customAnswers: customAnswers || {},
         picUserId: validatedPicUserId,
         handleBy: applyFields.handleBy ? handleBy || undefined : undefined,
-        ...(askRecentViews ? { threadsRecentViews: Math.floor(recentViews) } : {}),
+        ...(() => {
+          const rv = !askRecentViews ? undefined : account ? (account.platform === 'threads' ? rvByAccount.get(accountKeyOf(account)) : undefined) : mainRv
+          return rv === undefined ? {} : { threadsRecentViews: Math.floor(rv) }
+        })(),
         curationResult: curation.result,
         curationReason: curation.reason,
         // Skema client_only: kurasi tidak menolak otomatis, client yang memutuskan

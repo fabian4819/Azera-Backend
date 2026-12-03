@@ -54,6 +54,8 @@ export interface IApplyFields {
   /** Field Niche: default ada & wajib, admin bisa hapus dari form atau jadikan opsional */
   niches?: boolean
   nichesRequired?: boolean
+  /** Field Recent Views Threads (kalau criteria.threadsRecentViews aktif): undefined = wajib */
+  threadsRecentViewsRequired?: boolean
   /** Urutan field form apply hasil drag admin: key default (name, phone, email, niches, domicile,
    * social:<platform>, pic, handleBy) + id custom field. Kosong = urutan default. */
   order?: string[]
@@ -297,6 +299,7 @@ const CampaignSchema = new Schema<ICampaign>(
       handleByRequired: { type: Boolean, default: false },
       niches: { type: Boolean, default: true },
       nichesRequired: { type: Boolean, default: true },
+      threadsRecentViewsRequired: Boolean,
       order: { type: [String], default: undefined },
       descriptions: { type: Schema.Types.Mixed, default: undefined },
     },

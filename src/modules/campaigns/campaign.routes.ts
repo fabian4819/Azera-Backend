@@ -556,7 +556,7 @@ function sanitizeApplyFields(a: Record<string, unknown> = {}) {
   )
   return {
     pic: a.pic !== false, handleBy: a.handleBy !== false, handleByRequired: a.handleByRequired === true,
-    niches: a.niches !== false, nichesRequired: a.nichesRequired !== false,
+    niches: a.niches !== false, nichesRequired: a.nichesRequired !== false, threadsRecentViewsRequired: a.threadsRecentViewsRequired !== false,
     ...(order?.length ? { order } : {}), ...(Object.keys(descriptions).length ? { descriptions } : {}),
   }
 }
