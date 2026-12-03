@@ -7,6 +7,7 @@ import Creator, { ICreator } from '../creators/creator.model'
 import PicUser from '../pic/pic.model'
 import SocialSnapshot from '../extension/socialSnapshot.model'
 import '../../models/Brand' // daftarkan model untuk populate('brandId')
+import { evaluateTable } from '../../lib/formula'
 import { campaignSheetColumns, campaignSheetRow, creatorAccess, progressKind, CellKind, SheetColumn, BASE_SUBMISSION_COLUMNS, isFullyApproved, paymentStatusLabel } from '../../lib/sheetSync.service'
 import { portalUrl } from './progress.service'
 
@@ -37,6 +38,8 @@ export interface SheetTable {
   progressColumns?: IProgressColumn[]
   /** Master: nama kolom yang diganti admin (key → judul) */
   columnLabels?: Record<string, string>
+  /** Master: rumus asli per sel "baris:kolom" (sel di `rows` sudah berisi hasilnya), untuk diedit admin */
+  formulas?: Record<string, string>
   /** Recap Payment: tabel kedua, agregat per PIC (AD-adjustment-6) */
   byPic?: { headers: string[]; rows: Cell[][]; rowIds?: string[]; totals?: Cell[]; columns?: ColumnMeta[] }
 }
@@ -109,9 +112,18 @@ function masterRow(campaign: ICampaign, d: CampaignData, a: CampaignData['applic
 }
 
 /** Master: hanya creator yang sudah di-approve DUA tahap (admin + client), sama dengan yang disync ke Google Sheets. */
+/** Baris Master lengkap (urutan kolom & baris sama dengan Master Sheet) dengan sel rumus sudah dihitung.
+ * Semua tampilan yang memakai baris Master (Master, dashboard client/PIC/creator, Google Sheet) lewat sini,
+ * supaya referensi rumus (B2, C3:C10) selalu menunjuk sel yang sama dengan yang dilihat admin. */
+function masterRows(campaign: ICampaign, d: CampaignData) {
+  const accepted = d.applications.filter(isFullyApproved)
+  const { values, formulas } = evaluateTable(accepted.map((a) => masterRow(campaign, d, a)))
+  return { accepted, values, formulas }
+}
+
 function masterTable(campaign: ICampaign, d: CampaignData): SheetTable {
   const cols = campaignSheetColumns(campaign)
-  const accepted = d.applications.filter(isFullyApproved)
+  const { accepted, values, formulas } = masterRows(campaign, d)
   return {
     headers: cols.map((c) => c.label),
     columns: cols.map((c) => ({
@@ -122,7 +134,8 @@ function masterTable(campaign: ICampaign, d: CampaignData): SheetTable {
       clientHidden: clientHiddenSet(campaign).has(c.key),
       submission: c.progress ? undefined : BASE_SUBMISSION_COLUMNS[c.key] && { type: BASE_SUBMISSION_COLUMNS[c.key].type, review: BASE_SUBMISSION_COLUMNS[c.key].review },
     })),
-    rows: accepted.map((a) => masterRow(campaign, d, a)),
+    rows: values,
+    formulas,
     rowIds: accepted.map((a) => String(a._id)),
     rowNotes: accepted.map((a) => {
       const subs = d.submissionsByCreator.get(String(a._id)) ?? []
@@ -364,8 +377,9 @@ export async function buildPortalView(tenantId: Types.ObjectId | string, campaig
   const mineCreator = viewer.role === 'creator' ? String(viewer.mine.creatorId) : null
   const isMineRow = (a: { creatorId: unknown }) => mineCreator !== null && String(a.creatorId) === mineCreator
   // Baris sendiri paling atas supaya creator langsung ketemu
-  const accepted = data.applications.filter(isFullyApproved)
-    .sort((a, b) => Number(isMineRow(b)) - Number(isMineRow(a)))
+  const master = masterRows(campaign, data)
+  const fullById = new Map(master.accepted.map((a, i) => [String(a._id), master.values[i]]))
+  const accepted = [...master.accepted].sort((a, b) => Number(isMineRow(b)) - Number(isMineRow(a)))
   return {
     headers: visible.map((x) => x.c.label),
     columns: visible.map((x) => ({
@@ -377,7 +391,7 @@ export async function buildPortalView(tenantId: Types.ObjectId | string, campaig
       review: !x.c.progress && BASE_SUBMISSION_COLUMNS[x.c.key]?.review ? BASE_SUBMISSION_COLUMNS[x.c.key].type : undefined,
     })),
     rows: accepted.map((a) => {
-      const full = masterRow(campaign, data, a)
+      const full = fullById.get(String(a._id)) ?? []
       const isMine = isMineRow(a)
       const subs = data.submissionsByCreator.get(String(a._id)) ?? []
       return {

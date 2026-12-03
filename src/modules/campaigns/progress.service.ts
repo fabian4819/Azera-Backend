@@ -88,7 +88,10 @@ async function findOrCreateSubmission(ctx: CellContext, col: IProgressColumn, cr
 export async function writeProgressCell(ctx: CellContext, raw: unknown): Promise<void> {
   const col = findColumn(ctx)
   const field = col.submission?.field
-  const value = normalizeCell(progressKind(col), raw, Boolean(field && field !== 'link' && field !== 'postedAt'))
+  const text = typeof raw === 'string' ? raw.trim() : ''
+  const isFormula = !field && text.startsWith('=') && text.length > 1 && progressKind(col) !== 'file' && progressKind(col) !== 'media'
+  if (isFormula && text.length > 1000) throw new CellError('Rumus maksimal 1000 karakter')
+  const value = isFormula ? text : normalizeCell(progressKind(col), raw, Boolean(field && field !== 'link' && field !== 'postedAt'))
 
   if (!field) {
     const progress = { ...(ctx.application.progress || {}) }

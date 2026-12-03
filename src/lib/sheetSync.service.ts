@@ -338,7 +338,8 @@ async function syncCampaignRow(tenantId: Types.ObjectId, campaignId: Types.Objec
   await upsertCampaignRow(
     campaign.name,
     String(application._id),
-    campaignSheetRow(campaign, application, creator, submissions, picUser?.name),
+    // Sheet global lama ditulis USER_ENTERED & tanpa konteks tabel: rumus platform ditulis sebagai teks biasa
+    campaignSheetRow(campaign, application, creator, submissions, picUser?.name).map((v) => (typeof v === 'string' && v.startsWith('=') ? `'${v}` : v)),
     campaignSheetHeaders(campaign)
   )
 }
