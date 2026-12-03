@@ -133,9 +133,20 @@ export async function writeProgressCell(ctx: CellContext, raw: unknown): Promise
 /** Kolom screenshot insight: file ditambahkan (bukan menimpa) ke Submission.insightScreenshotUrls. */
 export async function appendScreenshots(ctx: CellContext, files: Express.Multer.File[]): Promise<void> {
   const col = findColumn(ctx)
-  if (col.submission?.field !== 'screenshots') throw new CellError('Kolom ini bukan kolom upload screenshot')
+  const freeImage = !col.submission && col.type === 'image'
+  if (col.submission?.field !== 'screenshots' && !freeImage) throw new CellError('Kolom ini bukan kolom upload gambar')
   if (files.length === 0) throw new CellError('Pilih minimal 1 gambar')
   const urls = await Promise.all(files.map((f) => uploadFile(f, `submissions/${ctx.campaign._id}`)))
+  // Kolom isian bertipe Gambar: URL disimpan di progress (dipisah spasi, sama dengan kolom screenshot)
+  if (freeImage) {
+    const progress = { ...(ctx.application.progress || {}) }
+    progress[col.id] = [String(progress[col.id] ?? ''), ...urls].join(' ').trim()
+    ctx.application.progress = progress
+    ctx.application.markModified('progress')
+    await ctx.application.save()
+    syncApplicationToSheet(ctx.application).catch((err) => console.error('Sheet sync error (application):', err))
+    return
+  }
   const sub = (await findOrCreateSubmission(ctx, col, true))!
   sub.insightScreenshotUrls = [...(sub.insightScreenshotUrls || []), ...urls]
   await sub.save()

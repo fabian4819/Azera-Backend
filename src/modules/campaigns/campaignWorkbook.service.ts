@@ -1,5 +1,6 @@
 import { Types } from 'mongoose'
 import Campaign from './campaign.model'
+import CampaignTable, { tableView } from './campaignTable.model'
 import { buildSheetView, buildClientApplicantsView, buildPortalView, SheetKind } from './sheetView.service'
 import { createCampaignWorkbook, createCampaignFolder, moveDriveFile, writeWorkbookTabs, getWorkbookTabUrl, shareAnyoneCanEdit, type WorkbookTab } from '../../lib/googleSheets'
 import { installSheetHook, uninstallSheetHook } from '../../lib/sheetHook'
@@ -131,6 +132,11 @@ async function syncWorkbook(tenantId: string, campaignId: string): Promise<void>
       title: RECAP_BY_PIC_TAB, ...withIds(recap.byPic.headers, recap.byPic.rows, recap.byPic.rowIds ?? [], recap.byPic.totals),
       hideFirstColumn: true, dropdowns: { [colOf(recap.byPic.headers, 'Status Pembayaran')]: PAYMENT_OPTIONS },
     }] : []),
+    // Tab tabel bebas buatan admin (hasil rumus, bukan rumusnya), hanya-baca dari sisi sheet
+    ...(await CampaignTable.find({ tenantId, campaignId }).sort({ order: 1, createdAt: 1 })).map((t) => {
+      const v = tableView(t)
+      return { title: t.name, ...table(t.columns.map((c) => c.label), v.values) }
+    }),
   ]
   await writeWorkbookTabs(spreadsheetId, internalTabs)
   remember(spreadsheetId, internalTabs)

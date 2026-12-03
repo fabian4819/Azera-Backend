@@ -12,6 +12,7 @@ import adminPortfolioRouter from './routes/admin/portfolio'
 import topCreatorRouter from './modules/topCreators/topCreator.routes'
 import adminDashboardRouter from './routes/admin/dashboard'
 import campaignRouter from './modules/campaigns/campaign.routes'
+import campaignTableRouter from './modules/campaigns/campaignTable.routes'
 import publicCampaignRouter from './modules/campaigns/publicCampaign.routes'
 import portalRouter from './modules/campaigns/portal.routes'
 import applicationRouter from './modules/applications/application.routes'
@@ -75,6 +76,7 @@ app.use('/api/admin/top-creators', topCreatorRouter)
 app.use('/api/admin/dashboard', adminDashboardRouter)
 
 // Modul 2, Modul Inti (AD-18..22)
+app.use('/api/admin/campaigns/:id/tables', campaignTableRouter)
 app.use('/api/admin/campaigns', campaignRouter)
 app.use('/api/admin/applications', applicationRouter)
 app.use('/api/admin/creators', creatorRouter)

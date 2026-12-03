@@ -68,7 +68,7 @@ export type CreatorAccess = 'hidden' | 'view' | 'edit'
  * disimpan terpisah) supaya Report, analytics, workflow & ekstensi tetap baca dari sumber yang sama. */
 export const SUBMISSION_FIELDS = ['link', 'postedAt', 'views', 'likes', 'comments', 'shares', 'saves', 'reach', 'screenshots'] as const
 export type SubmissionField = (typeof SUBMISSION_FIELDS)[number]
-export const PROGRESS_TYPES = ['text', 'number', 'date', 'link'] as const
+export const PROGRESS_TYPES = ['text', 'number', 'date', 'link', 'image'] as const
 export type ProgressType = (typeof PROGRESS_TYPES)[number]
 
 /**

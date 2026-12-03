@@ -221,7 +221,7 @@ const NUMBER_FIELDS = new Set<SubmissionField>(['views', 'likes', 'comments', 's
 /** Tipe input sel, kolom yang diikat ke Submission tipenya mengikuti field-nya, bukan pilihan admin. */
 export function progressKind(col: IProgressColumn): CellKind {
   const field = col.submission?.field
-  if (!field) return col.type
+  if (!field) return col.type === 'image' ? 'file' : col.type
   if (field === 'link') return 'link'
   if (field === 'postedAt') return 'date'
   if (field === 'screenshots') return 'file'
