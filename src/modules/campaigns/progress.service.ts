@@ -91,6 +91,7 @@ export async function writeProgressCell(ctx: CellContext, raw: unknown): Promise
   const text = typeof raw === 'string' ? raw.trim() : ''
   const isFormula = !field && text.startsWith('=') && text.length > 1 && progressKind(col) !== 'file' && progressKind(col) !== 'media'
   if (isFormula && text.length > 1000) throw new CellError('Rumus maksimal 1000 karakter')
+  if (field && text.startsWith('=')) throw new CellError('Rumus cuma bisa di kolom isian buatan sendiri, bukan kolom data submission (link/views/likes/…)')
   const value = isFormula ? text : normalizeCell(progressKind(col), raw, Boolean(field && field !== 'link' && field !== 'postedAt'))
 
   if (!field) {
