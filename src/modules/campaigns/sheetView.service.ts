@@ -330,7 +330,7 @@ export async function buildSheetView(tenantId: Types.ObjectId | string, campaign
     : kind === 'report' ? reportTable(data)
     : { ...recapTable(campaign, data), byPic: recapByPicTable(campaign, data) }
   const brand = campaign.brandId as unknown as { namaBrand?: string } | null
-  return { campaign: { _id: campaign._id, name: campaign.name, brandName: brand?.namaBrand ?? null, approvalFlow: campaign.approvalFlow ?? 'two_step', waGroupLink: campaign.waGroupLink || '' }, ...table }
+  return { campaign: { _id: campaign._id, name: campaign.name, brandName: brand?.namaBrand ?? null, approvalFlow: campaign.approvalFlow ?? 'two_step', waGroupLink: campaign.waGroupLink || '', clientHiddenColumns: [...clientHiddenSet(campaign)] }, ...table }
 }
 
 /** Kolom yang disembunyikan dari client (dashboard & sheet client). Diatur admin per kolom di header Master
