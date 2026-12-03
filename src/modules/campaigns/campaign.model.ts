@@ -104,6 +104,8 @@ export interface ICampaign extends Document {
     platforms: string[]
     /** Kolom Avg Views/Likes/Comments (scan ekstensi) di sheet Pendaftar & Listing client; undefined = tampil */
     avgMetrics?: boolean
+    /** Form Apply: field "Recent Views" di samping followers Threads (wajib kalau aktif); undefined = tidak ditanya */
+    threadsRecentViews?: boolean
     /** Campaign buzzer: maks akun per platform yang boleh didaftarkan satu creator (ada nilai > 0 = buzzer).
      * Tiap akun jadi satu Application (baris sendiri di semua sheet), lihat Application.account. */
     buzzerMax?: Partial<Record<'instagram' | 'tiktok' | 'threads' | 'x', number>>
@@ -234,6 +236,7 @@ const CampaignSchema = new Schema<ICampaign>(
       cities: [String],
       platforms: [String],
       avgMetrics: Boolean,
+      threadsRecentViews: Boolean,
       buzzerMax: { instagram: Number, tiktok: Number, threads: Number, x: Number },
     },
     type: { type: String, enum: ['online', 'offline'], default: 'online' },

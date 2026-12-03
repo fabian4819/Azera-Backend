@@ -305,6 +305,13 @@ router.post('/:slug/apply', async (req: Request, res: Response) => {
       res.status(400).json({ message: `Username & jumlah followers ${badSocial.platform} wajib diisi` })
       return
     }
+    // Recent views Threads: cuma ditanya (dan wajib) kalau admin mengaktifkannya; campaign buzzer tidak
+    const askRecentViews = !limits && campaign.criteria?.threadsRecentViews === true && campaignPlatforms.includes('threads')
+    const recentViews = Number(req.body.threadsRecentViews)
+    if (askRecentViews && !(req.body.threadsRecentViews !== '' && Number.isFinite(recentViews) && recentViews >= 0)) {
+      res.status(400).json({ message: 'Recent views Threads wajib diisi' })
+      return
+    }
     if (limits) {
       const over = Object.entries(limits).find(([p, max]) => buzzerAccounts.filter((a) => a.platform === p).length > max)
       if (over) {
@@ -398,6 +405,7 @@ router.post('/:slug/apply', async (req: Request, res: Response) => {
         customAnswers: customAnswers || {},
         picUserId: validatedPicUserId,
         handleBy: applyFields.handleBy ? handleBy || undefined : undefined,
+        ...(askRecentViews ? { threadsRecentViews: Math.floor(recentViews) } : {}),
         curationResult: curation.result,
         curationReason: curation.reason,
         // Skema client_only: kurasi tidak menolak otomatis, client yang memutuskan

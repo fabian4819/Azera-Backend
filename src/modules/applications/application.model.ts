@@ -38,6 +38,8 @@ export interface IApplication extends Document {
   account?: { platform: string; username: string; followers?: number }
   /** '' untuk campaign biasa, `platform:username` untuk buzzer, bagian dari unique index */
   accountKey: string
+  /** Isian creator di form Apply kalau Campaign.criteria.threadsRecentViews aktif */
+  threadsRecentViews?: number
   /** Kapan creator dikabari lolos (WA/email), supaya akun-akun buzzer dikabari sekali dalam satu pesan */
   acceptedNotifiedAt?: Date
   /** AD-25: pelacakan pembayaran ke creator, follow-up manual via admin, tanpa otomasi */
@@ -73,6 +75,7 @@ const ApplicationSchema = new Schema<IApplication>(
     portalToken: String,
     account: { platform: String, username: String, followers: Number },
     accountKey: { type: String, default: '' },
+    threadsRecentViews: Number,
     acceptedNotifiedAt: Date,
     creatorPaymentStatus: { type: String, enum: ['unpaid', 'paid'], default: 'unpaid' },
   },
