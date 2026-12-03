@@ -2,7 +2,7 @@ import { Router, Response } from 'express'
 import mongoose, { Schema, Document, Types } from 'mongoose'
 import { withTenant } from '../../db/tenantPlugin'
 import { connectDB } from '../../db/connect'
-import { requireAuth, requireRole, AuthRequest } from '../../middleware/auth'
+import { requireAuth, requireRole, AuthRequest, effectiveRole } from '../../middleware/auth'
 
 /**
  * Pengaturan tabel yang dipakai bersama tim (bukan per browser): pilihan dropdown per kolom (data validation),
@@ -15,6 +15,8 @@ export interface ISheetConfig extends Document {
   validations: Record<string, string[]>
   rules: { header: string; op: string; a: string; b?: string; color: string; row: boolean }[]
   views: { name: string; state: unknown }[]
+  /** Judul kolom yang hanya boleh diedit owner */
+  locks: string[]
 }
 
 const SheetConfigSchema = new Schema<ISheetConfig>(
@@ -24,18 +26,20 @@ const SheetConfigSchema = new Schema<ISheetConfig>(
     validations: { type: Schema.Types.Mixed, default: {} },
     rules: { type: Schema.Types.Mixed, default: [] },
     views: { type: Schema.Types.Mixed, default: [] },
+    locks: { type: [String], default: [] },
   },
   { timestamps: true, minimize: false }
 )
 withTenant(SheetConfigSchema)
 SheetConfigSchema.index({ tenantId: 1, key: 1 }, { unique: true })
-const SheetConfig = mongoose.model<ISheetConfig>('SheetConfig', SheetConfigSchema)
+export const SheetConfig = mongoose.model<ISheetConfig>('SheetConfig', SheetConfigSchema)
 
 const OPS = new Set(['empty', 'notEmpty', 'contains', 'notContains', 'startsWith', 'endsWith', 'eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'between', 'notBetween'])
 const str = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max)
 
 function clean(body: Record<string, unknown>) {
-  const out: Partial<Pick<ISheetConfig, 'validations' | 'rules' | 'views'>> = {}
+  const out: Partial<Pick<ISheetConfig, 'validations' | 'rules' | 'views' | 'locks'>> = {}
+  if (Array.isArray(body.locks)) out.locks = body.locks.map((h) => str(h, 120)).filter(Boolean).slice(0, 100)
   if (body.validations && typeof body.validations === 'object') {
     out.validations = Object.fromEntries(Object.entries(body.validations as Record<string, unknown>).slice(0, 100)
       .map(([h, opts]) => [str(h, 120), (Array.isArray(opts) ? opts : []).map((o) => str(o, 100)).filter(Boolean).slice(0, 50)] as const)
@@ -61,18 +65,20 @@ router.use(requireAuth, requireRole('owner', 'admin', 'ce'))
 router.get('/:key', async (req: AuthRequest, res: Response) => {
   await connectDB()
   const c = await SheetConfig.findOne({ tenantId: req.auth!.tenantId, key: str(req.params.key, 120) }).lean()
-  res.json({ validations: c?.validations ?? {}, rules: c?.rules ?? [], views: c?.views ?? [] })
+  res.json({ validations: c?.validations ?? {}, rules: c?.rules ?? [], views: c?.views ?? [], locks: c?.locks ?? [] })
 })
 
 router.put('/:key', async (req: AuthRequest, res: Response) => {
   try {
     await connectDB()
+    // Kunci kolom cuma boleh diatur owner
+    if ('locks' in (req.body || {}) && effectiveRole(String(req.auth!.role)) !== 'owner') { res.status(403).json({ message: 'Hanya owner yang bisa mengunci kolom' }); return }
     const c = await SheetConfig.findOneAndUpdate(
       { tenantId: req.auth!.tenantId, key: str(req.params.key, 120) },
       { $set: clean(req.body || {}) },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     ).lean()
-    res.json({ validations: c?.validations ?? {}, rules: c?.rules ?? [], views: c?.views ?? [] })
+    res.json({ validations: c?.validations ?? {}, rules: c?.rules ?? [], views: c?.views ?? [], locks: c?.locks ?? [] })
   } catch (err) {
     console.error('Sheet config error:', err)
     res.status(500).json({ message: 'Gagal menyimpan pengaturan tabel' })

@@ -37,7 +37,8 @@ import { scheduleWorkbookSync, workbookTabUrl, releaseSheetHooks, CLIENT_TABS } 
 import { matchClientRows } from './clientSheetMatch'
 import { deleteCampaigns } from './campaignDelete.service'
 import { onCampaignChange } from '../../lib/campaignEvents'
-import { isCreatorEditableBase, syncApplicationToSheet } from '../../lib/sheetSync.service'
+import { isCreatorEditableBase, syncApplicationToSheet, campaignSheetColumns, BASE_SUBMISSION_COLUMNS } from '../../lib/sheetSync.service'
+import { assertNotLocked, logCellEdit } from '../sheetConfig/sheetActivity'
 import { runSmartCuration } from '../applications/curation.service'
 
 const router = Router()
@@ -414,8 +415,14 @@ router.patch('/:id/sheet/cell', async (req: AuthRequest, res: Response) => {
   try {
     await connectDB()
     const target = await loadCellTarget(req)
+    // Judul kolom = identitas sel untuk riwayat/komentar & kunci kolom (sama dengan judul yang tampil)
+    const col = campaignSheetColumns(target.campaign).find((c) => c.key === `progress:${target.columnId}` || BASE_SUBMISSION_COLUMNS[c.key]?.id === target.columnId)
+    const label = col?.label ?? target.columnId
+    const key = `campaign:${target.campaign._id}:master`
+    await assertNotLocked(req, key, label)
     if (target.columnId === 'base:post') await setPostingLink(target, req.body.value)
     else await writeProgressCell(target, req.body.value)
+    logCellEdit(req, key, String(target.application._id), label, req.body.value)
     res.json({ ok: true })
   } catch (err) {
     sendCellError(res, err)
@@ -432,7 +439,9 @@ router.patch('/:id/sheet/recap-cell', async (req: AuthRequest, res: Response) =>
     const campaign = await Campaign.findOne({ _id: req.params.id, tenantId: req.auth!.tenantId })
     const application = campaign && await Application.findOne({ _id: applicationId, campaignId: campaign._id, tenantId: req.auth!.tenantId })
     if (!campaign || !application) { res.status(404).json({ message: 'Baris tidak ditemukan' }); return }
+    await assertNotLocked(req, `campaign:${campaign._id}:recap`, columnKey)
     await setRecapCreatorCell(req.auth!.tenantId!, campaign, application, columnKey, value)
+    logCellEdit(req, `campaign:${campaign._id}:recap`, String(application._id), columnKey, value)
     res.json({ ok: true })
   } catch (err) {
     sendCellError(res, err)

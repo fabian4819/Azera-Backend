@@ -9,6 +9,7 @@ import Campaign from './campaign.model'
 import CampaignTable, { ICampaignTable, ITableColumn, TABLE_COLUMN_TYPES, tableView } from './campaignTable.model'
 import { normalizeCell, CellError } from './progress.service'
 import { scheduleWorkbookSync, WORKBOOK_TABS } from './campaignWorkbook.service'
+import { assertNotLocked, logCellEdit } from '../sheetConfig/sheetActivity'
 
 /** Tab tabel bebas per campaign: /api/admin/campaigns/:id/tables */
 const router = Router({ mergeParams: true })
@@ -140,6 +141,7 @@ router.patch('/:tableId/cell', handle(async (req, res, t) => {
   const row = t.rows.find((r) => r.id === req.body.rowId)
   const col = t.columns.find((c) => c.id === req.body.colId)
   if (!row || !col) throw new CellError('Sel tidak ditemukan', 404)
+  await assertNotLocked(req, `table:${t._id}`, col.label)
   const text = String(req.body.value ?? '').trim()
   let value: string | number | undefined
   if (text.startsWith('=') && text.length > 1) {
@@ -155,6 +157,7 @@ router.patch('/:tableId/cell', handle(async (req, res, t) => {
   row.cells = { ...(row.cells || {}) }
   if (value === undefined) delete row.cells[col.id]
   else row.cells[col.id] = value
+  logCellEdit(req, `table:${t._id}`, row.id, col.label, value)
   await saveAndSend(req, res, t)
 }))
 
