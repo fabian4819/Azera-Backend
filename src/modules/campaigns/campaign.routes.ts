@@ -37,7 +37,8 @@ import { scheduleWorkbookSync, workbookTabUrl, releaseSheetHooks, CLIENT_TABS } 
 import { matchClientRows } from './clientSheetMatch'
 import { deleteCampaigns } from './campaignDelete.service'
 import { onCampaignChange } from '../../lib/campaignEvents'
-import { isCreatorEditableBase } from '../../lib/sheetSync.service'
+import { isCreatorEditableBase, syncApplicationToSheet } from '../../lib/sheetSync.service'
+import { runSmartCuration } from '../applications/curation.service'
 
 const router = Router()
 router.use(requireAuth, requireRole('owner', 'admin', 'ce'))
@@ -159,6 +160,77 @@ router.post('/', async (req: AuthRequest, res: Response) => {
 // Duplikat campaign sebagai template job baru: kriteria, form apply, kolom progress, fee & PIC ikut;
 // broadcast (link apply lama), link grup, status & data pendaftar tidak ikut.
 const SKIP_ON_DUPLICATE = ['name', 'briefContent', 'waGroupLink', 'status', 'applyOpen']
+type BulkApplicantRow = { name?: string; phone?: string; email?: string; handleBy?: string; instagram?: string; tiktok?: string; threads?: string; x?: string }
+const BULK_PLATFORMS = ['instagram', 'tiktok', 'threads', 'x'] as const
+/** "@user", "user", atau link profil/post (instagram.com/user, tiktok.com/@user/video/..) → "user" */
+function socialUsername(v: string): string {
+  const m = v.match(/^(?:https?:\/\/)?(?:www\.|m\.|vt\.)?[a-z.]+\.(?:com|net)\/@?([^/?#\s]+)/i)
+  return (m ? m[1] : v).replace(/^@+/, '').trim().slice(0, 80)
+}
+/** Variasi penulisan nomor WA yang sama (0812.. / 62812.. / +62812..), nomor di DB tersimpan apa adanya dari form */
+function phoneVariants(raw: string): string[] {
+  const d = raw.replace(/\D/g, '')
+  const local = d.startsWith('62') ? d.slice(2) : d.startsWith('0') ? d.slice(1) : d
+  return [...new Set([raw, d, `0${local}`, `62${local}`, `+62${local}`])]
+}
+
+/** Admin: tambah banyak pendaftar sekaligus (paste dari spreadsheet). Masuk tab Pendaftar sebagai pending,
+ * tetap lewat kurasi seperti pendaftar dari form. Nomor WA yang sudah terdaftar di campaign ini dilewati. */
+router.post('/:id/applicants/bulk', async (req: AuthRequest, res: Response) => {
+  try {
+    await connectDB()
+    const tenantId = req.auth!.tenantId!
+    const campaign = await Campaign.findOne({ _id: req.params.id, tenantId })
+    if (!campaign) { res.status(404).json({ message: 'Not found' }); return }
+    const rows: BulkApplicantRow[] = Array.isArray(req.body.rows) ? req.body.rows.slice(0, 500) : []
+    if (!rows.length) { res.status(400).json({ message: 'Tidak ada baris untuk ditambahkan' }); return }
+    const str = (v: unknown, max = 200) => String(v ?? '').trim().slice(0, max)
+    let created = 0
+    const skipped: { row: number; name: string; reason: string }[] = []
+    const seen = new Set<string>()
+    for (const [i, r] of rows.entries()) {
+      const name = str(r.name, 120)
+      const phone = str(r.phone, 30).replace(/[^\d+]/g, '')
+      if (!name || phone.replace(/\D/g, '').length < 8) { skipped.push({ row: i + 1, name, reason: 'Nama / nomor WA kosong atau tidak valid' }); continue }
+      const variants = phoneVariants(phone)
+      const key = variants[variants.length - 1]
+      if (seen.has(key)) { skipped.push({ row: i + 1, name, reason: 'Nomor WA dobel di data yang di-paste' }); continue }
+      seen.add(key)
+      let creator = await Creator.findOne({ tenantId, phone: { $in: variants } })
+      if (creator && await Application.exists({ tenantId, campaignId: campaign._id, creatorId: creator._id })) {
+        skipped.push({ row: i + 1, name, reason: 'Sudah terdaftar di campaign ini' }); continue
+      }
+      const email = str(r.email, 120).toLowerCase()
+      const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+      const emailOwner = emailOk ? await Creator.findOne({ tenantId, email }).select('_id') : null
+      const useEmail = emailOk && (!emailOwner || String(emailOwner._id) === String(creator?._id))
+      const socials = BULK_PLATFORMS.map((p) => ({ platform: p, username: socialUsername(str(r[p], 200)), followers: 0 })).filter((x) => x.username)
+      if (!creator) {
+        creator = await Creator.create({ tenantId, name, phone, ...(useEmail ? { email } : {}), socials, source: 'campaign' })
+      } else {
+        if (useEmail && !creator.email) creator.email = email
+        const given = socials.map((x) => x.platform)
+        if (given.length) creator.socials = [...(creator.socials || []).filter((x) => !given.includes(x.platform)), ...socials]
+        await creator.save()
+      }
+      const curation = await runSmartCuration(campaign, creator, tenantId)
+      const application = await Application.create({
+        tenantId, campaignId: campaign._id, creatorId: creator._id,
+        handleBy: str(r.handleBy, 200) || undefined,
+        curationResult: curation.result, curationReason: curation.reason,
+        status: 'pending', // ditambah admin: tidak ditolak otomatis, kurasi cuma jadi bahan
+      })
+      created++
+      if (campaign.approvalFlow === 'client_only') await decideApplication(tenantId, String(application._id), 'accepted')
+      else syncApplicationToSheet(application).catch((err) => console.error('Sheet sync error (bulk applicant):', err))
+    }
+    res.json({ created, skipped })
+  } catch (err) {
+    console.error('Bulk applicants error:', err)
+    res.status(500).json({ message: 'Gagal menambahkan pendaftar' })
+  }
+})
+
 /** Ganti link pendaftaran: applySlug baru, link lama (slug & kode pendek) langsung tidak ketemu (404).
  * Link di teks broadcast ikut diganti supaya yang disalin admin berikutnya sudah link baru. */
 router.post('/:id/reset-apply-link', async (req: AuthRequest, res: Response) => {
