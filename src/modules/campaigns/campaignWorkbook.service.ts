@@ -37,6 +37,18 @@ const remember = (spreadsheetId: string, tabs: WorkbookTab[]) => {
   for (const t of tabs) if (t.hideFirstColumn) lastWritten.set(`${spreadsheetId}:${t.title}`, t.values)
 }
 
+/** Isi utuh terakhir per spreadsheet. Banyak pemicu sync tidak mengubah isi sheet tertentu (mis. perubahan
+ * internal tidak menyentuh sheet client); tulis ulang yang sama tetap membongkar & membangun ulang tabel,
+ * warna, kunci, dan buat yang sedang membuka sheet terlihat "gerak-gerak". ponytail: di memori, sync
+ * pertama setelah restart selalu menulis. */
+const lastWrittenJson = new Map<string, string>()
+async function writeIfChanged(spreadsheetId: string, tabs: WorkbookTab[], sheetWasEdited: boolean): Promise<void> {
+  const json = JSON.stringify(tabs)
+  if (!sheetWasEdited && lastWrittenJson.get(spreadsheetId) === json) return
+  await writeWorkbookTabs(spreadsheetId, tabs)
+  lastWrittenJson.set(spreadsheetId, json)
+}
+
 /** Tab dengan kolom A = ID baris (application, atau PIC di Recap per PIC), tersembunyi; dipakai Apps Script &
  * polling mencocokkan baris yang diedit. Baris total (kalau ada) ID-nya kosong, jadi tidak pernah diterapkan. */
 const withIds = (headers: string[], rows: Cell[][], ids: string[], totals?: Cell[]) =>
@@ -105,6 +117,11 @@ async function syncWorkbook(tenantId: string, campaignId: string): Promise<void>
     spreadsheetId = created
     await Campaign.updateOne({ _id: campaign._id }, { spreadsheetId })
   }
+  // Edit di sheet yang belum terbaca polling diterapkan ke DB dulu, baru tulis ulang (kalau tidak, ditimpa).
+  // Import dinamis: sheetPoll mengimpor modul ini. Gagal baca tidak menghentikan sync.
+  const pulledEdits = await import('./sheetPoll.service')
+    .then((m) => m.pullCampaignSheetEdits({ spreadsheetId, clientSpreadsheetId: campaign.clientSpreadsheetId }))
+    .catch((err) => { console.error('Sheet pull sebelum sync gagal:', (err as Error).message); return true })
   const [master, applicants, report, recap] = await Promise.all(
     (['master', 'applicants', 'report', 'recap'] as SheetKind[]).map((k) => buildSheetView(tenantId, campaignId, k)),
   )
@@ -138,7 +155,7 @@ async function syncWorkbook(tenantId: string, campaignId: string): Promise<void>
       return { title: t.name, ...table(t.columns.map((c) => c.label), v.values) }
     }),
   ]
-  await writeWorkbookTabs(spreadsheetId, internalTabs)
+  await writeIfChanged(spreadsheetId, internalTabs, pulledEdits)
   remember(spreadsheetId, internalTabs)
 
   // Sheet EXTERNAL untuk client, di folder campaign yang sama, terbuka untuk siapa saja yang punya link
@@ -152,7 +169,7 @@ async function syncWorkbook(tenantId: string, campaignId: string): Promise<void>
   }
   const ext = await clientTabs(tenantId, campaignId)
   if (ext) {
-    await writeWorkbookTabs(clientSpreadsheetId, ext)
+    await writeIfChanged(clientSpreadsheetId, ext, pulledEdits)
     remember(clientSpreadsheetId, ext)
   }
 

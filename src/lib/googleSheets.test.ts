@@ -4,7 +4,7 @@
  * menempel link sungguhan, bukan mock yang ikut salah kalau asumsinya salah.
  */
 import assert from 'node:assert'
-import { parseSpreadsheetId, isMasterSpreadsheet } from './googleSheets'
+import { parseSpreadsheetId, isMasterSpreadsheet, columnLetter } from './googleSheets'
 import { KOL_LISTER_HEADERS, kolListerKey, kolListerRow } from '../modules/extension/extension.service'
 
 const ID = '1Vv7LHY4WmU510bQdjJfZRx4QwVXFpkOBF0Ucu2CKpKU'
@@ -43,5 +43,8 @@ assert.strictEqual(kolListerKey(akun), 'instagram:budi')
 assert.strictEqual(row[1], 'budi')
 assert.strictEqual(row[KOL_LISTER_HEADERS.indexOf('ER %')], 2, 'basis views harus pakai er_views_percent')
 assert.strictEqual(row[KOL_LISTER_HEADERS.indexOf('Following')], '', 'angka kosong -> sel kosong, bukan 0')
+
+// Range sisa yang dibersihkan setelah tulis ulang sheet (notasi A1)
+assert.deepStrictEqual([1, 26, 27, 52, 53, 702, 703].map(columnLetter), ['A', 'Z', 'AA', 'AZ', 'BA', 'ZZ', 'AAA'])
 
 console.log('ok, googleSheets + baris KOL Lister')

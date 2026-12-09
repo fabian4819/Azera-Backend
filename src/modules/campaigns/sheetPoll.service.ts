@@ -24,8 +24,10 @@ const same = (a: unknown, b: unknown) => {
   return x !== '' && y !== '' && !Number.isNaN(nx) && nx === ny
 }
 
-async function pollSpreadsheet(spreadsheetId: string, tabs: string[]): Promise<void> {
+/** true kalau ada baris yang diedit orang (beda dari isi terakhir yang ditulis server). */
+async function pollSpreadsheet(spreadsheetId: string, tabs: string[]): Promise<boolean> {
   const read = await readWorkbookTabs(spreadsheetId, tabs)
+  let edited = false
   for (const tab of tabs) {
     const now = read[tab]
     if (!now?.length) continue
@@ -43,13 +45,35 @@ async function pollSpreadsheet(spreadsheetId: string, tabs: string[]): Promise<v
       // Beda dari isi terakhir yang ditulis server = diedit orang; server yang memilah kolom mana yang diterapkan
       const changed = headers.some((_h, i) => i !== idCol && !same(r[i], old[i]))
       if (!changed) continue
+      edited = true
       const row: SheetRow = Object.fromEntries(headers.map((h, i) => [h, r[i]]))
       const result = await applySheetRow(spreadsheetId, tab, row).catch((err) => `error: ${(err as Error).message}`)
       console.log(`Sheet poll [${tab}] ${str(r[idCol])}: ${result}`)
     }
     lastWritten.set(key, now)
   }
+  return edited
 }
+
+/**
+ * Dipanggil sync campaign SEBELUM menulis ulang sheet dari database: edit di sheet yang belum sempat
+ * terbaca polling (20 dtk / 2 mnt) diterapkan dulu, kalau tidak tulis ulang itu menimpanya dan edit
+ * client (status, catatan revisi) hilang. true = ada edit yang barusan diterapkan.
+ */
+export async function pullCampaignSheetEdits(c: { spreadsheetId?: string; clientSpreadsheetId?: string }): Promise<boolean> {
+  let edited = false
+  for (const [id, tabs] of campaignTargets(c)) {
+    if (!id) continue
+    lastPolled.set(id, Date.now())
+    if (await pollSpreadsheet(id, tabs)) edited = true
+  }
+  return edited
+}
+
+const campaignTargets = (c: { spreadsheetId?: string; clientSpreadsheetId?: string }): [string | undefined, string[]][] => [
+  [c.spreadsheetId, [WORKBOOK_TABS.applicants, WORKBOOK_TABS.master, WORKBOOK_TABS.recap, RECAP_BY_PIC]],
+  [c.clientSpreadsheetId, [CLIENT_TABS.listing, CLIENT_TABS.tracker]],
+]
 
 async function pollOnce(): Promise<void> {
   const tenant = await getDefaultTenant()
@@ -62,8 +86,7 @@ async function pollOnce(): Promise<void> {
     await pollSpreadsheet(finance.id, finance.tabs).catch((err) => console.error(`Sheet poll error [rekap keuangan]:`, (err as Error).message))
   }
   for (const c of campaigns) {
-    const targets: [string | undefined, string[]][] = [[c.spreadsheetId, [WORKBOOK_TABS.applicants, WORKBOOK_TABS.master, WORKBOOK_TABS.recap, RECAP_BY_PIC]], [c.clientSpreadsheetId, [CLIENT_TABS.listing, CLIENT_TABS.tracker]]]
-    for (const [id, tabs] of targets) {
+    for (const [id, tabs] of campaignTargets(c)) {
       if (!id) continue
       const every = c.sheetHooks?.includes(id) ? SAFETY_MS : FAST_MS
       if (now - (lastPolled.get(id) ?? 0) < every) continue

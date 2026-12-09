@@ -416,11 +416,18 @@ export function statusColorRules(tabs: WorkbookTab[], sheetIdOf: (title: string)
   })
 }
 
+/** 1 → A, 27 → AA (notasi A1). */
+export function columnLetter(n: number): string {
+  let s = ''
+  for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s
+  return s
+}
+
 export async function writeWorkbookTabs(spreadsheetId: string, tabs: WorkbookTab[]): Promise<void> {
   const sheets = getSheetsClient()
   if (!sheets) return
   const sheetMeta = async () => (await sheets.spreadsheets.get({
-    spreadsheetId, fields: 'sheets(properties(title,sheetId),tables(tableId),protectedRanges(protectedRangeId,description),conditionalFormats(ranges(sheetId)),filterViews(filterViewId,title))',
+    spreadsheetId, fields: 'sheets(properties(title,sheetId,gridProperties(rowCount,columnCount)),tables(tableId),protectedRanges(protectedRangeId,description),conditionalFormats(ranges(sheetId)),filterViews(filterViewId,title))',
   })).data.sheets || []
   let meta = await sheetMeta()
   const missing = tabs.filter((t) => !meta.some((sh) => sh.properties?.title === t.title))
@@ -458,11 +465,33 @@ export async function writeWorkbookTabs(spreadsheetId: string, tabs: WorkbookTab
     await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: cleanup } })
       .catch((err) => console.error('Sheets cleanup error:', (err as Error).message))
   }
-  await sheets.spreadsheets.values.batchClear({ spreadsheetId, requestBody: { ranges: tabs.map((t) => quoteTab(t.title)) } })
+  // Tulis dulu, baru buang sisa lama di luar data baru. Dulu clear seluruh tab lalu tulis: di antara dua
+  // panggilan itu tab kosong, dan orang yang sedang membuka sheet melihat data "hilang lalu muncul lagi".
+  // Baris dipadatkan selebar header supaya sel lama di baris yang sekarang lebih pendek ikut tertimpa.
+  const widthOf = (t: WorkbookTab) => Math.max(1, ...t.values.map((r) => r.length))
   await sheets.spreadsheets.values.batchUpdate({
     spreadsheetId,
-    requestBody: { valueInputOption: 'RAW', data: tabs.map((t) => ({ range: `${quoteTab(t.title)}!A1`, values: t.values })) },
+    requestBody: {
+      valueInputOption: 'RAW',
+      data: tabs.map((t) => {
+        const w = widthOf(t)
+        return { range: `${quoteTab(t.title)}!A1`, values: t.values.map((r) => (r.length < w ? [...r, ...Array(w - r.length).fill('')] : r)) }
+      }),
+    },
   })
+  const leftovers = tabs.flatMap((t) => {
+    const grid = meta.find((sh) => sh.properties?.title === t.title)?.properties?.gridProperties
+    const rows = grid?.rowCount ?? 0
+    const cols = grid?.columnCount ?? 0
+    const n = Math.max(t.values.length, 1)
+    const w = widthOf(t)
+    const q = quoteTab(t.title)
+    return [
+      ...(rows > n && cols > 0 ? [`${q}!A${n + 1}:${columnLetter(cols)}${rows}`] : []),
+      ...(cols > w ? [`${q}!${columnLetter(w + 1)}1:${columnLetter(cols)}${n}`] : []),
+    ]
+  })
+  if (leftovers.length) await sheets.spreadsheets.values.batchClear({ spreadsheetId, requestBody: { ranges: leftovers } })
   const { email: serviceEmail } = creds()
   const tables = tabs.flatMap((t) => {
     const sheetId = sheetIdOf(t.title)
