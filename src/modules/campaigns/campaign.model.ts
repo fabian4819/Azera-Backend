@@ -78,6 +78,14 @@ export type ProgressType = (typeof PROGRESS_TYPES)[number]
  * Application.progress). Dengan `submission` = nilai dibaca/ditulis ke Submission creator itu
  * untuk tipe+platform tsb (1 baris per creator, makanya beda platform = beda kolom).
  */
+/** Kolom bebas buatan admin yang DIISI CLIENT (teks), per creator, di tab Listing atau Campaign Tracker
+ * sheet client + dashboard client. Nilainya di Application.clientFields[id]. */
+export interface IClientColumn {
+  id: string
+  label: string
+  tab: 'listing' | 'tracker'
+}
+
 export interface IProgressColumn {
   id: string
   label: string
@@ -177,6 +185,7 @@ export interface ICampaign extends Document {
   columnAccess: Map<string, CreatorAccess>
   /** Kolom Master Sheet yang disembunyikan dari client; undefined = default (WhatsApp, PIC/Partner, Handle By) */
   clientHiddenColumns?: string[]
+  clientColumns: IClientColumn[]
   /** Nama kolom Master Sheet yang diganti admin (key kolom → judul), kolom progress pakai label-nya sendiri */
   columnLabels?: Record<string, string>
   /** Urutan kolom Master Sheet (daftar key) hasil drag & drop admin; kosong = urutan default */
@@ -306,6 +315,7 @@ const CampaignSchema = new Schema<ICampaign>(
     progressColumns: { type: [ProgressColumnSchema], default: [] },
     columnAccess: { type: Map, of: { type: String, enum: ['hidden', 'view', 'edit'] }, default: {} },
     clientHiddenColumns: { type: [String], default: undefined },
+    clientColumns: { type: [{ _id: false, id: String, label: String, tab: { type: String, enum: ['listing', 'tracker'] } }], default: [] },
     columnLabels: { type: Schema.Types.Mixed, default: undefined },
     columnOrder: { type: [String], default: undefined },
     waSenders: { type: Schema.Types.Mixed, default: undefined },

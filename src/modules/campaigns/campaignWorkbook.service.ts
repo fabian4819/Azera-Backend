@@ -66,12 +66,18 @@ async function clientTabs(tenantId: string, campaignId: string): Promise<Workboo
   const campaign = await Campaign.findOne({ _id: campaignId, tenantId })
   if (!campaign) return null
   const [listing, board] = await Promise.all([buildClientApplicantsView(tenantId, campaign), buildPortalView(tenantId, campaign, { role: 'client' })])
+  // Kolom bebas client (admin yang menambah) di ujung kanan, setelah Status & Catatan Client: semuanya bisa diedit
+  const listingCols = listing.clientColumns
   const listingTab = withIds(
-    [...listing.headers, 'Status', CLIENT_NOTE_HEADER],
-    listing.rows.map((r, i) => [...r, STATUS_LABEL[listing.rowStatus?.[i] ?? ''] ?? '', listing.rowClientNotes?.[i] ?? '']),
+    [...listing.headers, 'Status', CLIENT_NOTE_HEADER, ...listingCols.map((c) => c.label)],
+    listing.rows.map((r, i) => [
+      ...r, STATUS_LABEL[listing.rowStatus?.[i] ?? ''] ?? '', listing.rowClientNotes?.[i] ?? '',
+      ...listingCols.map((c) => listing.rowClientFields?.[i]?.[c.id] ?? ''),
+    ]),
     listing.rowIds ?? [],
   )
-  const listingStatusCol = listingTab.values[0].length - 2
+  const listingStatusCol = listingTab.values[0].length - 2 - listingCols.length
+  const listingEditable = Array.from({ length: 2 + listingCols.length }, (_, k) => listingStatusCol + k)
 
   // Tracker: tiap kolom status review diikuti kolom catatan revisinya
   const headers: string[] = []
@@ -86,18 +92,25 @@ async function clientTabs(tenantId: string, campaignId: string): Promise<Workboo
       noteCols.push(headers.length)
     }
   })
-  const rows = board.rows.map((r) => r.cells.flatMap((cell, i) => {
-    const review = board.columns[i]?.review
-    if (!review) return [cell]
-    const note = review === 'draft' ? r.notes?.draft : r.notes?.post
-    return [REVIEW_LABEL[String(cell)] ?? cell, cell === 'revision_requested' ? note || '' : '']
-  }))
+  const trackerCols = board.clientColumns ?? []
+  const firstClientCol = headers.length + 1 // +1 kolom ID
+  headers.push(...trackerCols.map((c) => c.label))
+  const rows = board.rows.map((r) => [
+    ...r.cells.flatMap((cell, i) => {
+      const review = board.columns[i]?.review
+      if (!review) return [cell]
+      const note = review === 'draft' ? r.notes?.draft : r.notes?.post
+      return [REVIEW_LABEL[String(cell)] ?? cell, cell === 'revision_requested' ? note || '' : '']
+    }),
+    ...trackerCols.map((c) => r.clientFields?.[c.id] ?? ''),
+  ])
   const trackerTab = withIds(headers, rows, board.rows.map((r) => r.id))
+  const trackerClientCols = trackerCols.map((_, k) => firstClientCol + k)
   return [
-    { title: CLIENT_TABS.listing, ...listingTab, hideFirstColumn: true, dropdowns: { [listingStatusCol]: STATUS_OPTIONS }, editableColumns: [listingStatusCol, listingStatusCol + 1], filterView: 'Filter Listing', lockWarningOnly: true },
+    { title: CLIENT_TABS.listing, ...listingTab, hideFirstColumn: true, dropdowns: { [listingStatusCol]: STATUS_OPTIONS }, editableColumns: listingEditable, filterView: 'Filter Listing', lockWarningOnly: true },
     {
       title: CLIENT_TABS.tracker, ...trackerTab, hideFirstColumn: true,
-      dropdowns: Object.fromEntries(reviewCols.map((c) => [c, REVIEW_OPTIONS])), editableColumns: [...reviewCols, ...noteCols],
+      dropdowns: Object.fromEntries(reviewCols.map((c) => [c, REVIEW_OPTIONS])), editableColumns: [...reviewCols, ...noteCols, ...trackerClientCols],
       filterView: 'Filter Campaign Tracker', lockWarningOnly: true,
     },
   ]

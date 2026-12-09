@@ -5,6 +5,7 @@ import { requireAuth, requireRole, AuthRequest } from '../../middleware/auth'
 import { env } from '../../config/env'
 import { generateText } from '../../lib/ai'
 import Campaign, { WORKFLOW_STAGES, WorkflowStage, IProgressColumn, PROGRESS_TYPES, SUBMISSION_FIELDS, shortApplyCode, APPROVAL_FLOWS } from './campaign.model'
+import { sanitizeClientColumns } from './clientColumns'
 import { decideApplication, clientDecideApplication } from '../applications/decision.service'
 import { upload, uploadDraft, uploadAsset } from '../../middleware/upload'
 import { writeProgressCell, appendScreenshots, CellError, ensurePortalToken, portalUrl, setPostingLink, uploadDraftFiles, reviewSubmission, appendPostScreenshots } from './progress.service'
@@ -543,7 +544,7 @@ const EDITABLE_FIELDS = [
   'briefContent', 'waGroupLink', 'targetKpi', 'status', 'applyOpen',
   'customFields', 'applyFields', 'progressColumns', 'columnAccess',
   'feeNote', 'benefits', 'requirements', 'infoLink', 'approvalFlow', 'columnLabels', 'columnOrder', 'waSenders',
-  'clientHiddenColumns',
+  'clientHiddenColumns', 'clientColumns',
 ] as const
 
 function sanitizeApplyFields(a: Record<string, unknown> = {}) {
@@ -632,6 +633,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response) => {
       if (field in req.body) updates[field] = req.body[field]
     }
     if ('progressColumns' in updates) updates.progressColumns = sanitizeProgressColumns(updates.progressColumns)
+    if ('clientColumns' in updates) updates.clientColumns = sanitizeClientColumns(updates.clientColumns)
     if ('columnAccess' in updates) updates.columnAccess = sanitizeColumnAccess(updates.columnAccess)
     if ('columnLabels' in updates) updates.columnLabels = sanitizeColumnLabels(updates.columnLabels)
     if ('columnOrder' in updates) updates.columnOrder = sanitizeColumnOrder(updates.columnOrder)

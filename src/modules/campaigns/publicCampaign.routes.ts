@@ -12,7 +12,7 @@ import { runSmartCuration } from '../applications/curation.service'
 import { buildPortalView, buildClientApplicantsView } from './sheetView.service'
 import { reviewSubmission, CellError } from './progress.service'
 import { syncApplicationToSheet, creatorAccess } from '../../lib/sheetSync.service'
-import { clientDecideApplication, decideApplication, setClientNote } from '../applications/decision.service'
+import { clientDecideApplication, decideApplication, setClientNote, setClientField } from '../applications/decision.service'
 import { uploadAsset } from '../../middleware/upload'
 import { uploadToCloudinary } from '../../lib/cloudinary'
 import { parseBriefBlocks, setBrief, uploadKind, publicBriefText } from './briefBlocks'
@@ -142,6 +142,21 @@ router.patch('/:id/client/applicants/:appId/note', async (req: Request, res: Res
     const note = typeof req.body.note === 'string' ? req.body.note : ''
     const application = await setClientNote(found.tenant._id, found.campaign._id, req.params.appId, note)
     if (!application) { res.status(404).json({ message: 'Baris tidak ditemukan' }); return }
+    res.json({ ok: true })
+  } catch {
+    res.status(500).json({ message: 'Server error' })
+  }
+})
+
+// Kolom bebas client buatan admin (Campaign.clientColumns), Listing maupun Campaign Tracker
+router.patch('/:id/client/applicants/:appId/field', async (req: Request, res: Response) => {
+  try {
+    await connectDB()
+    const found = await loadBoardCampaign(req.params.id, req.body.code, 'client')
+    if (!found) { res.status(404).json({ message: 'Campaign tidak ditemukan' }); return }
+    const value = typeof req.body.value === 'string' ? req.body.value : ''
+    const application = await setClientField(found.tenant._id, found.campaign._id, req.params.appId, String(req.body.columnId ?? ''), value)
+    if (!application) { res.status(404).json({ message: 'Baris atau kolom tidak ditemukan' }); return }
     res.json({ ok: true })
   } catch {
     res.status(500).json({ message: 'Server error' })

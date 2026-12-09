@@ -32,6 +32,8 @@ export interface SheetTable {
   rowStatus?: string[]
   /** Pendaftar: catatan client per baris (tab Listing) */
   rowClientNotes?: string[]
+  /** Pendaftar: isi kolom bebas client per baris (Campaign.clientColumns) */
+  rowClientFields?: Record<string, string>[]
   /** Pendaftar: magic link portal per baris (bukan kolom, dipakai tombol salin "Link") */
   rowLinks?: string[]
   /** Master: catatan revisi terakhir draft & posting per baris (ditampilkan di sel Status) */
@@ -224,6 +226,7 @@ function applicantsTable(campaign: ICampaign, d: CampaignData, opts?: { onlyStag
     rowIds: applications.map((a) => String(a._id)),
     rowStatus: applications.map((a) => a[statusField]),
     rowClientNotes: applications.map((a) => a.clientNote || ''),
+    rowClientFields: applications.map((a) => a.clientFields || {}),
     rowLinks: applications.map((a) => (a.status === 'accepted' && a.portalToken ? portalUrl(a.portalToken) : '')),
   }
 }
@@ -352,7 +355,10 @@ export async function buildClientApplicantsView(tenantId: Types.ObjectId | strin
   const keep = table.headers.map((h, i) => (hidden.has(h) ? -1 : i)).filter((i) => i >= 0)
   // rowLinks (magic link portal creator) sengaja dibuang: client tidak boleh bisa masuk dashboard creator
   const { rowLinks: _drop, ...rest } = table
-  return { ...rest, headers: keep.map((i) => table.headers[i]), rows: table.rows.map((r) => keep.map((i) => r[i])) }
+  return {
+    ...rest, headers: keep.map((i) => table.headers[i]), rows: table.rows.map((r) => keep.map((i) => r[i])),
+    clientColumns: (campaign.clientColumns || []).filter((c) => c.tab === 'listing').map(({ id, label }) => ({ id, label })),
+  }
 }
 
 /** Sel portal: draft creator lain disamarkan (belum tayang). Status review dikirim mentah, frontend
@@ -407,7 +413,12 @@ export async function buildPortalView(tenantId: Types.ObjectId | string, campaig
         notes: viewer.role !== 'creator' || isMine
           ? { draft: subs.find((s) => s.type === 'draft')?.revisionNotes, post: subs.find((s) => s.type === 'post')?.revisionNotes }
           : undefined,
+        // Kolom bebas client: cuma dikirim ke client sendiri
+        ...(viewer.role === 'client' ? { clientFields: a.clientFields || {} } : {}),
       }
     }),
+    ...(viewer.role === 'client'
+      ? { clientColumns: (campaign.clientColumns || []).filter((c) => c.tab === 'tracker').map(({ id, label }) => ({ id, label })) }
+      : {}),
   }
 }

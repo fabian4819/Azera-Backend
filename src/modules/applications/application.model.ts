@@ -26,6 +26,8 @@ export interface IApplication extends Document {
   clientApprovalStatus: ApplicationStatus
   /** Catatan bebas client per creator (kolom "Catatan Client" di tab Listing sheet & dashboard client) */
   clientNote?: string
+  /** Isi kolom bebas client (Campaign.clientColumns), key = id kolom */
+  clientFields?: Record<string, string>
   /** PIC/Handle-by yang "pegang" creator ini di campaign, harus salah satu PIC yang sudah
    * di-assign ke campaign (lihat POST /:id/pic di campaign.routes.ts), divalidasi di
    * application.routes.ts. Dipakai buat filter dashboard PIC portal per-creator, bukan cuma per-campaign. */
@@ -72,6 +74,7 @@ const ApplicationSchema = new Schema<IApplication>(
     decidedAt: Date,
     clientApprovalStatus: { type: String, enum: ['pending', 'accepted', 'rejected'], default: 'pending' },
     clientNote: { type: String, maxlength: 2000 },
+    clientFields: { type: Schema.Types.Mixed, default: {} },
     picUserId: { type: Schema.Types.ObjectId, ref: 'PicUser' },
     handleBy: String,
     progress: { type: Schema.Types.Mixed, default: {} },

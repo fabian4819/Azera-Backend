@@ -4,7 +4,7 @@ import Campaign from './campaign.model'
 import { getDefaultTenant } from '../tenants/defaultTenant'
 import Application from '../applications/application.model'
 import Submission from '../submissions/submission.model'
-import { decideApplication, clientDecideApplication, setClientNote, type Decision } from '../applications/decision.service'
+import { decideApplication, clientDecideApplication, setClientNote, setClientField, type Decision } from '../applications/decision.service'
 import { reviewSubmission, writeProgressCell, setPostingLink } from './progress.service'
 import { buildSheetView } from './sheetView.service'
 import { setRecapCreatorCell, setRecapCreatorPaid, setRecapPicCell, setRecapPicPaid, RECAP_CREATOR_KEYS, RECAP_PIC_KEYS } from './recapEdit.service'
@@ -74,6 +74,17 @@ export async function applySheetRow(spreadsheetId: string, tab: string, row: She
   const application = await Application.findOne({ _id: appId, tenantId: campaign.tenantId, campaignId: campaign._id })
   if (!application) return 'skip: baris tidak ditemukan'
   const label = (h: string) => String(row[h] ?? '').trim().toLowerCase()
+  // Kolom bebas client (Campaign.clientColumns) milik tab ini yang isinya berubah di sheet
+  const applyClientFields = async (tabKey: 'listing' | 'tracker'): Promise<string[]> => {
+    const done: string[] = []
+    for (const col of (campaign.clientColumns || []).filter((c) => c.tab === tabKey)) {
+      if (!(col.label in row)) continue // kolom baru, sheet belum ditulis ulang: jangan kosongkan isinya
+      const value = String(row[col.label] ?? '').trim()
+      if (value === (application.clientFields?.[col.id] ?? '')) continue
+      if (await setClientField(campaign.tenantId, campaign._id, appId, col.id, value)) done.push(col.label)
+    }
+    return done
+  }
 
   // Sheet internal, tab Pendaftar: keputusan tahap 1 (AZERA)
   if (isInternal && tab === WORKBOOK_TABS.applicants) {
@@ -135,6 +146,7 @@ export async function applySheetRow(spreadsheetId: string, tab: string, row: She
       const done = await clientDecideApplication(campaign.tenantId, campaign._id, appId, status)
       results.push(done ? `tahap 2 → ${status}` : 'skip: belum lolos tahap 1')
     }
+    results.push(...(await applyClientFields('listing')))
     return results.length ? results.join(', ') : 'skip: status & catatan sama'
   }
 
@@ -156,6 +168,7 @@ export async function applySheetRow(spreadsheetId: string, tab: string, row: She
       )
       results.push(`${type} → ${wanted}`)
     }
+    results.push(...(await applyClientFields('tracker')))
     return results.length ? results.join(', ') : 'skip: review sama'
   }
   return 'skip: tab tidak dikenal'

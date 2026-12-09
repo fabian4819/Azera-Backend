@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs'
 import { Types } from 'mongoose'
 import Application, { IApplication } from './application.model'
 import Creator from '../creators/creator.model'
+import Campaign from '../campaigns/campaign.model'
 import { syncApplicationToSheet } from '../../lib/sheetSync.service'
 import { ensurePortalToken } from '../campaigns/progress.service'
 import { notifyCreatorAccepted } from './acceptedNotify.service'
@@ -65,5 +66,20 @@ export async function setClientNote(
     { new: true },
   )
   if (application) syncApplicationToSheet(application).catch((err) => console.error('Sheet sync error (client note):', err))
+  return application
+}
+
+/** Isi satu kolom bebas client (Campaign.clientColumns). null = baris/kolom tidak ada atau belum lolos tahap 1. */
+export async function setClientField(
+  tenantId: Types.ObjectId | string, campaignId: Types.ObjectId | string, applicationId: string, columnId: string, value: string,
+): Promise<IApplication | null> {
+  const campaign = await Campaign.findOne({ _id: campaignId, tenantId }).select('clientColumns')
+  if (!campaign?.clientColumns?.some((c) => c.id === columnId)) return null
+  const application = await Application.findOneAndUpdate(
+    { _id: applicationId, tenantId, campaignId, status: 'accepted' },
+    { [`clientFields.${columnId}`]: value.trim().slice(0, 2000) },
+    { new: true },
+  )
+  if (application) syncApplicationToSheet(application).catch((err) => console.error('Sheet sync error (client field):', err))
   return application
 }
