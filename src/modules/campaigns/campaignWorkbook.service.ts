@@ -20,6 +20,8 @@ export const REVIEW_OPTIONS = ['Menunggu Review', 'Approved', 'Revisi']
 /** Sheet EXTERNAL (client): nama tab & kolom yang bisa diedit client */
 export const CLIENT_TABS = { listing: 'Listing', tracker: 'Campaign Tracker' } as const
 export const ID_HEADER = 'ID'
+/** Kolom catatan bebas client di tab Listing, disimpan per creator (Application.clientNote) */
+export const CLIENT_NOTE_HEADER = 'Catatan Client'
 export const REVIEW_NOTE_HEADER: Record<'draft' | 'post', string> = { draft: 'Catatan Revisi Draft', post: 'Catatan Revisi Posting' }
 
 type Cell = string | number
@@ -64,8 +66,12 @@ async function clientTabs(tenantId: string, campaignId: string): Promise<Workboo
   const campaign = await Campaign.findOne({ _id: campaignId, tenantId })
   if (!campaign) return null
   const [listing, board] = await Promise.all([buildClientApplicantsView(tenantId, campaign), buildPortalView(tenantId, campaign, { role: 'client' })])
-  const listingTab = withIds([...listing.headers, 'Status'], listing.rows.map((r, i) => [...r, STATUS_LABEL[listing.rowStatus?.[i] ?? ''] ?? '']), listing.rowIds ?? [])
-  const listingStatusCol = listingTab.values[0].length - 1
+  const listingTab = withIds(
+    [...listing.headers, 'Status', CLIENT_NOTE_HEADER],
+    listing.rows.map((r, i) => [...r, STATUS_LABEL[listing.rowStatus?.[i] ?? ''] ?? '', listing.rowClientNotes?.[i] ?? '']),
+    listing.rowIds ?? [],
+  )
+  const listingStatusCol = listingTab.values[0].length - 2
 
   // Tracker: tiap kolom status review diikuti kolom catatan revisinya
   const headers: string[] = []
@@ -88,7 +94,7 @@ async function clientTabs(tenantId: string, campaignId: string): Promise<Workboo
   }))
   const trackerTab = withIds(headers, rows, board.rows.map((r) => r.id))
   return [
-    { title: CLIENT_TABS.listing, ...listingTab, hideFirstColumn: true, dropdowns: { [listingStatusCol]: STATUS_OPTIONS }, editableColumns: [listingStatusCol], filterView: 'Filter Listing', lockWarningOnly: true },
+    { title: CLIENT_TABS.listing, ...listingTab, hideFirstColumn: true, dropdowns: { [listingStatusCol]: STATUS_OPTIONS }, editableColumns: [listingStatusCol, listingStatusCol + 1], filterView: 'Filter Listing', lockWarningOnly: true },
     {
       title: CLIENT_TABS.tracker, ...trackerTab, hideFirstColumn: true,
       dropdowns: Object.fromEntries(reviewCols.map((c) => [c, REVIEW_OPTIONS])), editableColumns: [...reviewCols, ...noteCols],

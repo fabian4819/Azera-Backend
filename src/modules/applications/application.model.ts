@@ -24,6 +24,8 @@ export interface IApplication extends Document {
   /** AD-adjustment-4: stage 2 (client), terpisah dari `status` (stage 1, admin). Baru masuk
    * Campaign Tracker + master sheet kalau status DAN clientApprovalStatus sama-sama 'accepted'. */
   clientApprovalStatus: ApplicationStatus
+  /** Catatan bebas client per creator (kolom "Catatan Client" di tab Listing sheet & dashboard client) */
+  clientNote?: string
   /** PIC/Handle-by yang "pegang" creator ini di campaign, harus salah satu PIC yang sudah
    * di-assign ke campaign (lihat POST /:id/pic di campaign.routes.ts), divalidasi di
    * application.routes.ts. Dipakai buat filter dashboard PIC portal per-creator, bukan cuma per-campaign. */
@@ -69,6 +71,7 @@ const ApplicationSchema = new Schema<IApplication>(
     decidedByUserId: { type: Schema.Types.ObjectId, ref: 'User' },
     decidedAt: Date,
     clientApprovalStatus: { type: String, enum: ['pending', 'accepted', 'rejected'], default: 'pending' },
+    clientNote: { type: String, maxlength: 2000 },
     picUserId: { type: Schema.Types.ObjectId, ref: 'PicUser' },
     handleBy: String,
     progress: { type: Schema.Types.Mixed, default: {} },

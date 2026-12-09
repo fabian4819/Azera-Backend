@@ -12,7 +12,7 @@ import { runSmartCuration } from '../applications/curation.service'
 import { buildPortalView, buildClientApplicantsView } from './sheetView.service'
 import { reviewSubmission, CellError } from './progress.service'
 import { syncApplicationToSheet, creatorAccess } from '../../lib/sheetSync.service'
-import { clientDecideApplication, decideApplication } from '../applications/decision.service'
+import { clientDecideApplication, decideApplication, setClientNote } from '../applications/decision.service'
 import { uploadAsset } from '../../middleware/upload'
 import { uploadToCloudinary } from '../../lib/cloudinary'
 import { parseBriefBlocks, setBrief, uploadKind, publicBriefText } from './briefBlocks'
@@ -126,6 +126,21 @@ router.patch('/:id/client/applicants/:appId', async (req: Request, res: Response
     // Cuma yang sudah lolos stage 1 (admin) yang boleh diputuskan client
     // Cuma yang sudah lolos stage 1 (admin) yang boleh diputuskan client; lolos = creator dikabari
     const application = await clientDecideApplication(tenant._id, campaign._id, req.params.appId, status)
+    if (!application) { res.status(404).json({ message: 'Baris tidak ditemukan' }); return }
+    res.json({ ok: true })
+  } catch {
+    res.status(500).json({ message: 'Server error' })
+  }
+})
+
+// Catatan bebas client per creator di tab Listing (dashboard & sheet sama-sama menulis ke sini)
+router.patch('/:id/client/applicants/:appId/note', async (req: Request, res: Response) => {
+  try {
+    await connectDB()
+    const found = await loadBoardCampaign(req.params.id, req.body.code, 'client')
+    if (!found) { res.status(404).json({ message: 'Campaign tidak ditemukan' }); return }
+    const note = typeof req.body.note === 'string' ? req.body.note : ''
+    const application = await setClientNote(found.tenant._id, found.campaign._id, req.params.appId, note)
     if (!application) { res.status(404).json({ message: 'Baris tidak ditemukan' }); return }
     res.json({ ok: true })
   } catch {

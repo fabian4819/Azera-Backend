@@ -54,3 +54,16 @@ export async function clientDecideApplication(
   }
   return application
 }
+
+/** Catatan client di baris Listing (cuma yang sudah lolos tahap 1, sama seperti keputusan client). */
+export async function setClientNote(
+  tenantId: Types.ObjectId | string, campaignId: Types.ObjectId | string, applicationId: string, note: string,
+): Promise<IApplication | null> {
+  const application = await Application.findOneAndUpdate(
+    { _id: applicationId, tenantId, campaignId, status: 'accepted' },
+    { clientNote: note.trim().slice(0, 2000) },
+    { new: true },
+  )
+  if (application) syncApplicationToSheet(application).catch((err) => console.error('Sheet sync error (client note):', err))
+  return application
+}

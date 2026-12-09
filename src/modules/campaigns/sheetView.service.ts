@@ -30,6 +30,8 @@ export interface SheetTable {
   columns?: ColumnMeta[]
   rowIds?: string[]
   rowStatus?: string[]
+  /** Pendaftar: catatan client per baris (tab Listing) */
+  rowClientNotes?: string[]
   /** Pendaftar: magic link portal per baris (bukan kolom, dipakai tombol salin "Link") */
   rowLinks?: string[]
   /** Master: catatan revisi terakhir draft & posting per baris (ditampilkan di sel Status) */
@@ -221,6 +223,7 @@ function applicantsTable(campaign: ICampaign, d: CampaignData, opts?: { onlyStag
     headers, rows,
     rowIds: applications.map((a) => String(a._id)),
     rowStatus: applications.map((a) => a[statusField]),
+    rowClientNotes: applications.map((a) => a.clientNote || ''),
     rowLinks: applications.map((a) => (a.status === 'accepted' && a.portalToken ? portalUrl(a.portalToken) : '')),
   }
 }

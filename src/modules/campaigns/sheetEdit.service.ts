@@ -4,13 +4,13 @@ import Campaign from './campaign.model'
 import { getDefaultTenant } from '../tenants/defaultTenant'
 import Application from '../applications/application.model'
 import Submission from '../submissions/submission.model'
-import { decideApplication, clientDecideApplication, type Decision } from '../applications/decision.service'
+import { decideApplication, clientDecideApplication, setClientNote, type Decision } from '../applications/decision.service'
 import { reviewSubmission, writeProgressCell, setPostingLink } from './progress.service'
 import { buildSheetView } from './sheetView.service'
 import { setRecapCreatorCell, setRecapCreatorPaid, setRecapPicCell, setRecapPicPaid, RECAP_CREATOR_KEYS, RECAP_PIC_KEYS } from './recapEdit.service'
 import { paymentStatusLabel, campaignColumnLabel } from '../../lib/sheetSync.service'
 import { applyFinanceSheetRow } from '../finance/financeSheet.service'
-import { WORKBOOK_TABS, CLIENT_TABS, ID_HEADER, STATUS_LABEL, REVIEW_LABEL, REVIEW_NOTE_HEADER, RECAP_BY_PIC } from './campaignWorkbook.service'
+import { WORKBOOK_TABS, CLIENT_TABS, ID_HEADER, STATUS_LABEL, REVIEW_LABEL, REVIEW_NOTE_HEADER, RECAP_BY_PIC, CLIENT_NOTE_HEADER } from './campaignWorkbook.service'
 
 const invert = (m: Record<string, string>) => Object.fromEntries(Object.entries(m).map(([k, v]) => [v.toLowerCase(), k]))
 const STATUS_FROM_LABEL = invert(STATUS_LABEL) as Record<string, Decision>
@@ -122,10 +122,20 @@ export async function applySheetRow(spreadsheetId: string, tab: string, row: She
 
   // Sheet external, tab Listing: keputusan tahap 2 (client)
   if (tab === CLIENT_TABS.listing) {
+    const results: string[] = []
+    // Sheet lama belum punya kolomnya: jangan sampai catatan yang ada terhapus jadi kosong
+    if (CLIENT_NOTE_HEADER in row) {
+      const note = String(row[CLIENT_NOTE_HEADER] ?? '').trim()
+      if (note !== (application.clientNote || '')) {
+        results.push((await setClientNote(campaign.tenantId, campaign._id, appId, note)) ? 'catatan client' : 'skip catatan: belum lolos tahap 1')
+      }
+    }
     const status = STATUS_FROM_LABEL[label('Status')]
-    if (!status || status === application.clientApprovalStatus) return 'skip: status sama'
-    const done = await clientDecideApplication(campaign.tenantId, campaign._id, appId, status)
-    return done ? `tahap 2 → ${status}` : 'skip: belum lolos tahap 1'
+    if (status && status !== application.clientApprovalStatus) {
+      const done = await clientDecideApplication(campaign.tenantId, campaign._id, appId, status)
+      results.push(done ? `tahap 2 → ${status}` : 'skip: belum lolos tahap 1')
+    }
+    return results.length ? results.join(', ') : 'skip: status & catatan sama'
   }
 
   // Sheet external, tab Campaign Tracker: review draft / posting oleh client
