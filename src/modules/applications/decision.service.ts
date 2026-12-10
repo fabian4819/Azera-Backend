@@ -6,8 +6,6 @@ import Creator from '../creators/creator.model'
 import Campaign from '../campaigns/campaign.model'
 import { syncApplicationToSheet } from '../../lib/sheetSync.service'
 import { ensurePortalToken } from '../campaigns/progress.service'
-import { notifyCreatorAccepted } from './acceptedNotify.service'
-import type { WaBotKey } from '../../lib/baileys'
 
 export type Decision = 'accepted' | 'rejected' | 'pending'
 
@@ -37,22 +35,17 @@ export async function decideApplication(
 }
 
 /** Tahap 2 (client), dari tab Listing portal client ATAU sheet external. Hanya untuk yang lolos tahap 1.
- * Pertama kali jadi 'accepted' = creator dikabari (WA + email), sekali saja. */
+ * Creator TIDAK dikabari otomatis: admin yang kirim dari tab Pendaftar (sendAcceptedNotifications). */
 export async function clientDecideApplication(
-  tenantId: Types.ObjectId | string, campaignId: Types.ObjectId | string, applicationId: string, status: Decision, sender?: WaBotKey,
+  tenantId: Types.ObjectId | string, campaignId: Types.ObjectId | string, applicationId: string, status: Decision,
 ): Promise<IApplication | null> {
-  // `new: false` = sebelum update, supaya notif lolos cuma terkirim sekali (bukan tiap klik approve ulang)
-  const before = await Application.findOneAndUpdate(
+  const application = await Application.findOneAndUpdate(
     { _id: applicationId, tenantId, campaignId, status: 'accepted' },
     { clientApprovalStatus: status },
-    { new: false },
+    { new: true },
   )
-  if (!before) return null
-  const application = (await Application.findById(before._id))!
+  if (!application) return null
   syncApplicationToSheet(application).catch((err) => console.error('Sheet sync error (client approval):', err))
-  if (status === 'accepted' && before.clientApprovalStatus !== 'accepted') {
-    notifyCreatorAccepted(application, sender).catch((err) => console.error('Accepted notify error:', err))
-  }
   return application
 }
 

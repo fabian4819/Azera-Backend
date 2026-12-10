@@ -124,7 +124,7 @@ router.patch('/:id/client/applicants/:appId', async (req: Request, res: Response
     if (!['accepted', 'rejected'].includes(status)) { res.status(400).json({ message: 'status harus accepted atau rejected' }); return }
     const { tenant, campaign } = found
     // Cuma yang sudah lolos stage 1 (admin) yang boleh diputuskan client
-    // Cuma yang sudah lolos stage 1 (admin) yang boleh diputuskan client; lolos = creator dikabari
+    // Cuma yang sudah lolos stage 1 (admin) yang boleh diputuskan client; kabar lolos dikirim admin manual
     const application = await clientDecideApplication(tenant._id, campaign._id, req.params.appId, status)
     if (!application) { res.status(404).json({ message: 'Baris tidak ditemukan' }); return }
     res.json({ ok: true })

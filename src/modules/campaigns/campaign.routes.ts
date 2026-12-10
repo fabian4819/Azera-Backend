@@ -1,3 +1,4 @@
+import { Types } from 'mongoose'
 import { Router, Response } from 'express'
 import crypto from 'crypto'
 import { connectDB } from '../../db/connect'
@@ -37,7 +38,8 @@ import { getCampaignTabUrl, listWorkbookTabs, readWorkbookTabs, renameDriveFile 
 import { scheduleWorkbookSync, workbookTabUrl, releaseSheetHooks, CLIENT_TABS } from './campaignWorkbook.service'
 import { matchClientRows } from './clientSheetMatch'
 import { deleteCampaigns } from './campaignDelete.service'
-import { onCampaignChange } from '../../lib/campaignEvents'
+import { onCampaignChange, emitCampaignChange } from '../../lib/campaignEvents'
+import { sendAcceptedNotifications } from '../applications/acceptedNotify.service'
 import { isCreatorEditableBase, syncApplicationToSheet, campaignSheetColumns, BASE_SUBMISSION_COLUMNS } from '../../lib/sheetSync.service'
 import { assertNotLocked, logCellEdit } from '../sheetConfig/sheetActivity'
 import { runSmartCuration } from '../applications/curation.service'
@@ -1020,6 +1022,23 @@ router.get('/:id/client-sheet/tabs', async (req: AuthRequest, res: Response) => 
   }
 })
 
+// Kirim kabar lolos (WA + email) ke creator yang sudah di-approve client. `applicationIds` kosong = semua yang
+// belum dikirimi. Wajib ada link grup WA campaign (isi pesan), kalau belum ada ditolak.
+router.post('/:id/applications/send-accepted', async (req: AuthRequest, res: Response) => {
+  try {
+    await connectDB()
+    const campaign = await Campaign.findOne({ _id: req.params.id, tenantId: req.auth!.tenantId }).select('waGroupLink')
+    if (!campaign) { res.status(404).json({ message: 'Not found' }); return }
+    if (!campaign.waGroupLink?.trim()) { res.status(400).json({ message: 'Isi link grup WA campaign dulu sebelum mengirim' }); return }
+    const ids = Array.isArray(req.body.applicationIds) ? (req.body.applicationIds as unknown[]).map(String).filter((x) => Types.ObjectId.isValid(x)) : undefined
+    const sent = await sendAcceptedNotifications(String(req.auth!.tenantId), String(campaign._id), ids, parseSender(req.body.waSender))
+    emitCampaignChange(campaign._id)
+    res.json({ sent })
+  } catch (err) {
+    res.status(500).json({ message: 'Gagal mengirim', error: (err as Error).message })
+  }
+})
+
 // `apply: false` = preview hasil cocok; `apply: true` = approve (tahap client) semua yang cocok & lolos tahap 1
 router.post('/:id/client-sheet/approve', async (req: AuthRequest, res: Response) => {
   try {
@@ -1054,7 +1073,7 @@ router.post('/:id/client-sheet/approve', async (req: AuthRequest, res: Response)
       // rate limit Google Sheets (baris master yang gagal tercatat di log). Batch upsert kalau itu mulai terjadi.
       for (const r of out) {
         if (r.status !== 'match') continue
-        if (await clientDecideApplication(tenantId, campaign._id, r.applicationId!, 'accepted', parseSender(req.body.waSender))) approved++
+        if (await clientDecideApplication(tenantId, campaign._id, r.applicationId!, 'accepted')) approved++
       }
     }
     res.json({ rows: out, approved })

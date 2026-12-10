@@ -30,6 +30,8 @@ export interface SheetTable {
   columns?: ColumnMeta[]
   rowIds?: string[]
   rowStatus?: string[]
+  /** Kabar lolos ke creator: 'ready' = lolos admin + client & belum dikirim, 'sent' = sudah, '' = belum lolos dua tahap */
+  rowSend?: ('' | 'ready' | 'sent')[]
   /** Pendaftar: catatan client per baris (tab Listing) */
   rowClientNotes?: string[]
   /** Pendaftar: isi kolom bebas client per baris (Campaign.clientColumns) */
@@ -225,6 +227,7 @@ function applicantsTable(campaign: ICampaign, d: CampaignData, opts?: { onlyStag
     headers, rows,
     rowIds: applications.map((a) => String(a._id)),
     rowStatus: applications.map((a) => a[statusField]),
+    rowSend: applications.map((a) => (a.status === 'accepted' && a.clientApprovalStatus === 'accepted' ? (a.acceptedNotifiedAt ? 'sent' : 'ready') : '')),
     rowClientNotes: applications.map((a) => a.clientNote || ''),
     rowClientFields: applications.map((a) => a.clientFields || {}),
     rowLinks: applications.map((a) => (a.status === 'accepted' && a.portalToken ? portalUrl(a.portalToken) : '')),

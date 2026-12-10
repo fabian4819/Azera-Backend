@@ -8,29 +8,21 @@ import { creatorAcceptedEmail } from '../../lib/emailTemplates'
 import { ensurePortalToken, portalUrl } from '../campaigns/progress.service'
 
 const PLATFORM_LABEL: Record<string, string> = { instagram: 'Instagram', tiktok: 'TikTok', threads: 'Threads', x: 'X' }
-const BATCH_MS = 60_000
-// ponytail: penundaan di memori, kalau server restart dalam 60 detik notif akun yang tertunda tidak terkirim;
-// pindah ke cron yang menyapu acceptedNotifiedAt kosong kalau itu jadi masalah.
-const pending = new Map<string, NodeJS.Timeout>()
-
-/** Creator lolos DUA tahap (admin di tab Pendaftar, lalu client di dashboard client): kirim WA
- * creator_accepted + email berisi link dashboard campaign & link grup WA campaign. Lolos tahap 1
- * saja tidak dikirimi apa-apa. Campaign buzzer: akun-akun yang lolos dalam 60 detik digabung jadi
- * satu pesan per orang (approve massal tidak mengirim satu pesan per akun). */
-export async function notifyCreatorAccepted(application: IApplication, sender?: WaBotKey): Promise<void> {
-  if (!application.accountKey) return sendAccepted([application], sender)
-  const key = `${application.campaignId}:${application.creatorId}`
-  if (pending.has(key)) return
-  pending.set(key, setTimeout(() => {
-    pending.delete(key)
-    void (async () => {
-      const apps = await Application.find({
-        tenantId: application.tenantId, campaignId: application.campaignId, creatorId: application.creatorId,
-        status: 'accepted', clientApprovalStatus: 'accepted', acceptedNotifiedAt: { $exists: false },
-      }).sort({ createdAt: 1 })
-      if (apps.length) await sendAccepted(apps, sender)
-    })().catch((err) => console.error('Accepted notify error (buzzer):', err))
-  }, BATCH_MS))
+/** Admin kirim kabar "lolos" (WA creator_accepted + email: link portal & link grup WA campaign) ke creator
+ * yang lolos DUA tahap (admin + client). Tidak otomatis saat client approve. `applicationIds` = baris
+ * tertentu (boleh kirim ulang); kosong = semua yang lolos & belum pernah dikirimi. Akun buzzer milik
+ * orang yang sama digabung satu pesan. Hasil = jumlah orang yang dikirimi. */
+export async function sendAcceptedNotifications(
+  tenantId: string, campaignId: string, applicationIds: string[] | undefined, sender?: WaBotKey,
+): Promise<number> {
+  const apps = await Application.find({
+    tenantId, campaignId, status: 'accepted', clientApprovalStatus: 'accepted',
+    ...(applicationIds ? { _id: { $in: applicationIds } } : { acceptedNotifiedAt: { $exists: false } }),
+  }).sort({ createdAt: 1 })
+  const byCreator = new Map<string, IApplication[]>()
+  for (const a of apps) byCreator.set(String(a.creatorId), [...(byCreator.get(String(a.creatorId)) ?? []), a])
+  for (const group of byCreator.values()) await sendAccepted(group, sender)
+  return byCreator.size
 }
 
 async function sendAccepted(apps: IApplication[], sender?: WaBotKey): Promise<void> {
