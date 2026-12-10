@@ -10,6 +10,8 @@ import { withTenant } from '../../db/tenantPlugin'
  */
 export interface IPicUser extends Document {
   tenantId: Types.ObjectId
+  /** 'management' = management di bawah Azera (Handle by), daftar lewat /daftar/management; flow & portal sama dengan PIC */
+  kind: 'pic' | 'management'
   /** Nama Management/Agency (dulu "Nama MG"), dipakai sebagai label PIC di mana-mana */
   name: string
   /** Data sign up: kota agency, nama & jabatan PIC, WA cadangan, sosmed & porto agency (opsional),
@@ -46,6 +48,7 @@ export interface IPicUser extends Document {
 
 const PicUserSchema = new Schema<IPicUser>(
   {
+    kind: { type: String, enum: ['pic', 'management'], default: 'pic' },
     name: { type: String, required: true },
     city: String,
     ownerName: String,

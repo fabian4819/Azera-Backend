@@ -30,7 +30,7 @@ const ktpUpload = (req: Request, res: Response, next: () => void) =>
 picAuthRouter.post('/register', ktpUpload, async (req: Request, res: Response) => {
   try {
     await connectDB()
-    const { name, city, ownerName, position, email, password, phone, backupPhone, socialMedia, portfolio, authorized, dataConsent } = req.body as Record<string, string | undefined>
+    const { name, city, ownerName, position, email, password, phone, backupPhone, socialMedia, portfolio, authorized, dataConsent, kind } = req.body as Record<string, string | undefined>
     if (!name?.trim() || !city?.trim() || !ownerName?.trim() || !position?.trim() || !email || !password || !phone) {
       res.status(400).json({ message: 'Nama & kota management/agency, nama & jabatan PIC, email, WhatsApp, dan password wajib diisi' })
       return
@@ -57,12 +57,12 @@ picAuthRouter.post('/register', ktpUpload, async (req: Request, res: Response) =
     // ponytail: KTP di Cloudinary pakai URL publik tak tertebak (sama seperti bukti transfer); pindah ke type 'authenticated' + signed URL kalau perlu lebih ketat
     const ktpUrl = await uploadToCloudinary(req.file.buffer, 'pic-ktp')
     const picUser = await PicUser.create({
-      tenantId: tenant._id, name: name.trim(), city: city.trim(), ownerName: ownerName.trim(), position: position.trim(), email, phone,
+      tenantId: tenant._id, kind: kind === 'management' ? 'management' : 'pic', name: name.trim(), city: city.trim(), ownerName: ownerName.trim(), position: position.trim(), email, phone,
       backupPhone: backupPhone?.trim() || undefined, password: hashed, socialMedia: socialMedia?.trim() || undefined,
       portfolio: portfolio?.trim() || undefined, ktpUrl, consentAt: new Date(), campaignIds: [],
     })
     const token = signPicToken(String(picUser._id), String(picUser.tenantId))
-    res.status(201).json({ token, pic: { name: picUser.name, email: picUser.email } })
+    res.status(201).json({ token, pic: { name: picUser.name, email: picUser.email, kind: picUser.kind } })
   } catch {
     res.status(500).json({ message: 'Server error' })
   }
@@ -84,7 +84,7 @@ picAuthRouter.post('/login', async (req: Request, res: Response) => {
       return
     }
     const token = signPicToken(String(picUser._id), String(picUser.tenantId))
-    res.json({ token, pic: { name: picUser.name, email: picUser.email } })
+    res.json({ token, pic: { name: picUser.name, email: picUser.email, kind: picUser.kind } })
   } catch {
     res.status(500).json({ message: 'Server error' })
   }
@@ -243,7 +243,7 @@ picAdminRouter.get('/', async (req: AuthRequest, res: Response) => {
   try {
     await connectDB()
     const picUsers = await PicUser.find({ tenantId: req.auth!.tenantId })
-      .select('name city ownerName position email phone backupPhone socialMedia portfolio ktpUrl campaignIds createdAt')
+      .select('kind name city ownerName position email phone backupPhone socialMedia portfolio ktpUrl campaignIds createdAt')
       .populate('campaignIds', 'name')
       .sort({ createdAt: -1 })
     res.json(picUsers)
