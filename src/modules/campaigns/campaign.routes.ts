@@ -648,6 +648,8 @@ router.patch('/:id', async (req: AuthRequest, res: Response) => {
     if ('approvalFlow' in updates && !APPROVAL_FLOWS.includes(updates.approvalFlow as never)) { res.status(400).json({ message: 'Skema approval tidak dikenal' }); return }
     const before = await Campaign.findOne({ _id: req.params.id, tenantId: req.auth!.tenantId })
     if (!before) { res.status(404).json({ message: 'Not found' }); return }
+    // Link grup diganti = grup lain: JID & pilihan tag bot grup lama dilepas
+    if ('waGroupLink' in updates && (updates.waGroupLink || '') !== (before.waGroupLink || '')) updates.$unset = { waGroupJid: 1, tagBotSender: 1 }
     const campaign = await Campaign.findOneAndUpdate(
       { _id: req.params.id, tenantId: req.auth!.tenantId },
       updates,

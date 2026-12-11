@@ -20,7 +20,7 @@ import { handleIncomingMessage } from '../modules/whatsapp/leadBot.service'
 import { handleInvoiceCommand } from '../modules/documents/invoiceBot.service'
 import { recordIncomingMessage, recordOutgoingMessage, backfillHistory, pauseBotForContact, findOutgoingText } from '../modules/whatsapp/waChat.service'
 import { captureIncomingPicReply } from '../modules/pic/picPayment.service'
-import { handleTagCommand, learnParticipant, syncTagGroups, TagBotIO } from '../modules/whatsapp/tagBot.service'
+import { handleTagCommand, learnParticipant, syncTagGroups, TagBotIO, isTagBotFor } from '../modules/whatsapp/tagBot.service'
 
 const AUTH_ROOT = path.join(process.cwd(), 'auth_info_baileys')
 const SENT_CACHE_MAX = 2000
@@ -43,7 +43,8 @@ const INVOICE_GROUP_NAME = 'invoice maker'
 // Bot developer (backend lokal) juga boleh di grup "Testing" untuk uji /invoice tanpa ganggu grup asli
 const DEV_INVOICE_GROUP_NAMES = [INVOICE_GROUP_NAME, 'testing']
 const INVOICE_GROUP_JID = process.env.WA_INVOICE_GROUP_JID || ''
-// Bot tag grup (!tagall, !tag, auto-leave 30 hari), dulu repo terpisah bot-tag-whatsapp, sekarang di bot community
+// Auto-leave 30 hari tetap di bot community. Command tag (!tagall, !tag) jalan di nomor yang dipilih per grup
+// campaign (menu WhatsApp Tagging Bot), default tidak ada nomor yang menjalankan.
 const TAG_BOT: WaBotKey = 'creator'
 const TAG_SYNC_INTERVAL_MS = 3600_000
 
@@ -281,8 +282,9 @@ class WaBot {
         // (Testing / invoice maker) untuk uji bot invoice dari lokal. type 'append' ikut diterima karena
         // pesan yang diketik dari HP nomor ini sendiri bisa datang sebagai append di perangkat tertaut.
         if (this.ephemeral) { this.handleDevInvoiceMessages(messages); return }
-        if (this.sendOnly) return // nomor pribadi admin: chat masuk tidak disentuh
         if (type !== 'notify') return
+        // Nomor pribadi admin: chat masuk tidak disentuh, kecuali command tag di grup yang tag bot-nya nomor ini
+        if (this.sendOnly) { this.handleTagMessages(messages); return }
         for (const msg of messages) {
           const jid = msg.key.remoteJid
           if (!jid || jid === 'status@broadcast') continue
@@ -295,7 +297,7 @@ class WaBot {
             if (messageId && this.sentMessageIds.delete(messageId)) continue // echo dari kiriman kita sendiri (dashboard/bot), sudah dicatat saat dikirim
             if (!this.ephemeral) recordOutgoingMessage(this.id as BotId, jid, text, { messageId: messageId || undefined }).catch((err) => console.error(`WA[${this.id}] save phone-outgoing error:`, err))
             // /invoice diketik dari HP nomor bot itu sendiri (mis. tes lokal: nomor developer = HP admin) tetap diproses
-            if (isGroup && this.id === TAG_BOT && text.startsWith('!')) void handleTagCommand(this.tagIO(), msg, text)
+            if (isGroup && text.startsWith('!')) this.maybeTag(msg, text)
             if (isGroup) {
               this.resolveGroupName(jid)
                 .then((name) => (this.isInvoiceGroup(jid, name) ? this.replyInvoice(jid, text, msg) : undefined))
@@ -306,9 +308,9 @@ class WaBot {
             continue
           }
 
-          if (isGroup && this.id === TAG_BOT) {
+          if (isGroup) {
             learnParticipant(msg.key)
-            if (text.startsWith('!')) void handleTagCommand(this.tagIO(), msg, text)
+            if (text.startsWith('!')) this.maybeTag(msg, text)
           }
           if (isGroup) {
             this.resolveGroupName(jid)
@@ -451,6 +453,32 @@ class WaBot {
         this.recordOut(jid, text, sent?.key.id)
       },
     }
+  }
+
+  /** Command tag cuma dijalankan nomor yang dipilih untuk grup itu; `!autoleave` tetap milik bot community (auto-leave) */
+  private maybeTag(msg: proto.IWebMessageInfo, text: string) {
+    const jid = msg.key.remoteJid!
+    isTagBotFor(jid, this.id)
+      .then((mine) => { if (mine || (this.id === TAG_BOT && /^!autoleave\b/.test(text.trim()))) return handleTagCommand(this.tagIO(), msg, text) })
+      .catch((err) => console.error(`WA[${this.id}] tag check error:`, err))
+  }
+
+  private handleTagMessages(messages: proto.IWebMessageInfo[]) {
+    for (const msg of messages) {
+      const jid = msg.key.remoteJid
+      if (!jid?.endsWith('@g.us')) continue
+      const text = extractMessageText(msg)
+      if (!text) continue
+      if (msg.key.fromMe && msg.key.id && this.sentMessageIds.delete(msg.key.id)) continue
+      learnParticipant(msg.key)
+      if (text.startsWith('!')) this.maybeTag(msg, text)
+    }
+  }
+
+  /** JID grup dari kode undangan (chat.whatsapp.com/<kode>), tanpa ikut masuk grup */
+  async inviteJid(code: string): Promise<string | undefined> {
+    if (!this.sock || this.status !== 'connected') return undefined
+    return (await this.sock.groupGetInviteInfo(code)).id
   }
 
   private startTagSync() {
@@ -618,6 +646,19 @@ export const isBotConnected = (id: WaBotKey) => getBot(id).getStatus().status ==
 /** Bot yang boleh dipakai/tampil di proses ini, bot developer cuma ada di backend lokal */
 export function visibleBots(): WaBotKey[] {
   return [...BOT_IDS, ...(devBotEnabled ? [DEV_BOT] : [])]
+}
+
+/** Nomor platform yang sedang tersambung (bot tetap + sesi WA admin), kandidat tag bot */
+export function connectedBots(): WaBotKey[] {
+  return [...bots.keys()].filter((id) => (id !== DEV_BOT || devBotEnabled) && isBotConnected(id))
+}
+
+/** JID grup dari link undangan, lewat nomor platform mana saja yang tersambung */
+export async function resolveGroupLink(link: string): Promise<string | undefined> {
+  const code = link.match(/chat\.whatsapp\.com\/(?:invite\/)?([\w-]+)/)?.[1]
+  const bot = connectedBots()[0]
+  if (!code || !bot) return undefined
+  return getBot(bot).inviteJid(code)
 }
 
 export function listGroups(botId: WaBotKey) {
