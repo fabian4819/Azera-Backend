@@ -154,8 +154,6 @@ export interface ICampaign extends Document {
   waGroupLink?: string
   /** Grup WA campaign (JID) yang dipilih admin saat kirim info payment */
   waGroupJid?: string
-  /** Nomor platform (WaBotKey) yang menjalankan command tag di grup campaign; kosong = tag bot mati */
-  tagBotSender?: string
   /** Admin menandai insight selesai; batas pembayaran fee = H+14 hari kalender (paymentDueAt) */
   doneInsightAt?: Date
   paymentDueAt?: Date
@@ -287,7 +285,6 @@ const CampaignSchema = new Schema<ICampaign>(
     },
     waGroupLink: String,
     waGroupJid: String,
-    tagBotSender: String,
     doneInsightAt: Date,
     paymentDueAt: Date,
     targetKpi: {

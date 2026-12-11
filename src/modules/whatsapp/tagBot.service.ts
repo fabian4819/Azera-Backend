@@ -1,6 +1,6 @@
 import type { WASocket, proto, GroupParticipant } from '@whiskeysockets/baileys'
 import TagBotGroup, { ITagBotGroup } from './tagBotGroup.model'
-import Campaign from '../campaigns/campaign.model'
+import TagBotAssignment from './tagBotAssignment.model'
 
 /**
  * Bot tag grup (port dari repo bot-tag-whatsapp yang dulu jalan sendiri di fabian-vps), sekarang
@@ -51,10 +51,9 @@ function participantPhone(p: GroupParticipant): string | undefined {
   return undefined
 }
 
-/** Nomor ini dipilih sebagai tag bot grup campaign itu (menu WhatsApp Tagging Bot). Default tidak ada. */
+/** Nomor ini dipilih sebagai tag bot grup itu (menu WhatsApp Tagging Bot). Default tidak ada. */
 export async function isTagBotFor(jid: string, botId: string): Promise<boolean> {
-  // Lintas tenant sengaja: grup WA milik nomor bot, bukan milik tenant
-  return Boolean(await Campaign.exists({ tenantId: { $exists: true }, waGroupJid: jid, tagBotSender: botId }))
+  return Boolean(await TagBotAssignment.exists({ groupId: jid, botId }))
 }
 
 /** Jalankan command tag di grup, diam kalau teks bukan command */

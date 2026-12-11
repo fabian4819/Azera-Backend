@@ -44,7 +44,7 @@ const INVOICE_GROUP_NAME = 'invoice maker'
 const DEV_INVOICE_GROUP_NAMES = [INVOICE_GROUP_NAME, 'testing']
 const INVOICE_GROUP_JID = process.env.WA_INVOICE_GROUP_JID || ''
 // Auto-leave 30 hari tetap di bot community. Command tag (!tagall, !tag) jalan di nomor yang dipilih per grup
-// campaign (menu WhatsApp Tagging Bot), default tidak ada nomor yang menjalankan.
+// (menu WhatsApp Tagging Bot), default tidak ada nomor yang menjalankan.
 const TAG_BOT: WaBotKey = 'creator'
 const TAG_SYNC_INTERVAL_MS = 3600_000
 
@@ -475,12 +475,6 @@ class WaBot {
     }
   }
 
-  /** JID grup dari kode undangan (chat.whatsapp.com/<kode>), tanpa ikut masuk grup */
-  async inviteJid(code: string): Promise<string | undefined> {
-    if (!this.sock || this.status !== 'connected') return undefined
-    return (await this.sock.groupGetInviteInfo(code)).id
-  }
-
   private startTagSync() {
     this.stopTagSync()
     this.syncTags()
@@ -651,14 +645,6 @@ export function visibleBots(): WaBotKey[] {
 /** Nomor platform yang sedang tersambung (bot tetap + sesi WA admin), kandidat tag bot */
 export function connectedBots(): WaBotKey[] {
   return [...bots.keys()].filter((id) => (id !== DEV_BOT || devBotEnabled) && isBotConnected(id))
-}
-
-/** JID grup dari link undangan, lewat nomor platform mana saja yang tersambung */
-export async function resolveGroupLink(link: string): Promise<string | undefined> {
-  const code = link.match(/chat\.whatsapp\.com\/(?:invite\/)?([\w-]+)/)?.[1]
-  const bot = connectedBots()[0]
-  if (!code || !bot) return undefined
-  return getBot(bot).inviteJid(code)
 }
 
 export function listGroups(botId: WaBotKey) {
