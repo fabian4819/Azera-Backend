@@ -41,6 +41,7 @@ import { picAuthRouter, picPortalRouter, picAdminRouter } from './modules/pic/pi
 import extensionRouter from './modules/extension/extension.routes'
 import extensionAdminRouter from './modules/extension/extensionAdmin.routes'
 import { connectAllBots } from './lib/baileys'
+import { startScheduledShares } from './modules/campaigns/broadcastShare.service'
 import { backfillBotDiscriminator } from './modules/whatsapp/waChat.service'
 import { migrateLegacyStages } from './modules/campaigns/workflow.service'
 import { startCronJobs } from './lib/cron'
@@ -130,7 +131,7 @@ app.listen(env.port, () => console.log(`Server running on port ${env.port}`))
 // Backfill dulu field `bot` di data WA lama (sekali, idempoten) sebelum koneksi & sinkron index.
 backfillBotDiscriminator()
   .catch((err) => console.error('WA bot backfill error:', err))
-  .finally(() => connectAllBots())
+  .finally(() => { connectAllBots(); startScheduledShares() })
 
 // AD-31: reminder pembayaran client (H-7/H-3/H-1/jatuh tempo) + daily progress report 17:00
 // Cron (reminder invoice, progress report) cuma di production, backend lokal pakai DB production juga,

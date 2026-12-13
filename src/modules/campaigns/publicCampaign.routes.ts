@@ -215,7 +215,7 @@ router.get('/:slug', async (req: Request, res: Response) => {
     // AD-50: PIC/partner dipilih CREATOR sendiri di apply form (bukan admin pasca-review),
     // pilihannya dibatasi ke PIC yang sudah di-assign admin ke campaign ini (PicUser.campaignIds).
     const applyFields = campaign.applyFields ?? { pic: true, handleBy: true, handleByRequired: false }
-    const picUsers = applyFields.pic ? await PicUser.find({ tenantId: tenant._id, campaignIds: campaign._id }).select('name') : []
+    const picUsers = applyFields.pic ? await PicUser.find({ tenantId: tenant._id, campaignIds: campaign._id, kind: { $ne: 'management' } }).select('name') : []
     res.json({
       name: campaign.name,
       brand: campaign.brandId,
@@ -388,7 +388,7 @@ router.post('/:slug/apply', async (req: Request, res: Response) => {
     // AD-50: PIC wajib diisi HANYA kalau field PIC aktif & campaign ini punya PIC yang di-assign admin.
     let validatedPicUserId: string | undefined
     if (applyFields.pic) {
-      const assignedPics = await PicUser.find({ tenantId: tenant._id, campaignIds: campaign._id }).select('_id')
+      const assignedPics = await PicUser.find({ tenantId: tenant._id, campaignIds: campaign._id, kind: { $ne: 'management' } }).select('_id')
       if (assignedPics.length > 0) {
         const match = assignedPics.find((p) => String(p._id) === String(picUserId))
         if (!match) {

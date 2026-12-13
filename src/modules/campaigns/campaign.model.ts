@@ -121,7 +121,8 @@ export interface ICampaign extends Document {
     buzzerMax?: Partial<Record<'instagram' | 'tiktok' | 'threads' | 'x', number>>
   }
   type: 'online' | 'offline'
-  eventDetails?: { location: string; date: Date; timeWindow: string }
+  /** date: teks bebas ("12-26 Desember 2026", "14 & 17 Desember 2026"); campaign lama masih Date */
+  eventDetails?: { location: string; date: Date | string; timeWindow: string }
   picUserId?: Types.ObjectId
   handleByUserId?: Types.ObjectId
   accessCode: string
@@ -253,7 +254,7 @@ const CampaignSchema = new Schema<ICampaign>(
     type: { type: String, enum: ['online', 'offline'], default: 'online' },
     eventDetails: {
       location: String,
-      date: Date,
+      date: Schema.Types.Mixed,
       timeWindow: String,
     },
     picUserId: { type: Schema.Types.ObjectId, ref: 'User' },

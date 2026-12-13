@@ -25,7 +25,7 @@ import PicUser from '../pic/pic.model'
 import { requestBankInfoFromPics } from '../pic/picPayment.service'
 import { requestBankInfoFromCreators } from '../applications/creatorPayment.service'
 import { setRecapCreatorCell, setRecapPicCell, setRecapPicPaid } from './recapEdit.service'
-import { parseBriefBlocks, setBrief, uploadKind, stripPicMgFee } from './briefBlocks'
+import { parseBriefBlocks, setBrief, uploadKind } from './briefBlocks'
 import { enqueueWaMessage, visibleBots, listGroups, getWaStatus, WaBotKey, AZERA_SENDER, isAdminBotId, parseSender, defaultSender } from '../../lib/baileys'
 import { DEFAULT_TEMPLATES } from '../whatsapp/defaultTemplates'
 import type { WaTrigger } from '../whatsapp/waTemplate.model'
@@ -43,6 +43,8 @@ import { sendAcceptedNotifications } from '../applications/acceptedNotify.servic
 import { isCreatorEditableBase, syncApplicationToSheet, campaignSheetColumns, BASE_SUBMISSION_COLUMNS } from '../../lib/sheetSync.service'
 import { assertNotLocked, logCellEdit } from '../sheetConfig/sheetActivity'
 import { runSmartCuration } from '../applications/curation.service'
+import { runShare, ShareRequest, ShareError } from './broadcastShare.service'
+import ScheduledShare from './scheduledShare.model'
 
 const router = Router()
 router.use(requireAuth, requireRole('owner', 'admin', 'ce'))
@@ -949,62 +951,51 @@ router.post('/:id/broadcast', async (req: AuthRequest, res: Response) => {
   }
 })
 
-/** Grup creator (bukan grup PIC/partner): baris fee PIC/MG (Handle by) dibuang saat share. JID tetap walau grup di-rename. */
-const NO_PIC_FEE_GROUPS = new Set([
-  '120363411750284295@g.us', // AZERAKOL.ID | Creator Community
-  '120363169756707683@g.us', // Azera Management | Info Job Freelancer
-])
-
 // Share teks broadcast apa adanya (sudah diedit admin) ke grup WA & creator terpilih.
 // Lewat WA yang dipilih admin (default partnership); `bot` eksplisit = kiriman manual, tidak ikut toggle
 // automation broadcast_campaign. Di backend lokal enqueueWaMessage tetap mengalihkan ke bot developer.
+// `scheduleAt` (ISO) = dijadwalkan, dikirim otomatis saat waktunya (broadcastShare.service).
 router.post('/:id/share', async (req: AuthRequest, res: Response) => {
   try {
     await connectDB()
     const tenantId = req.auth!.tenantId
-    const { message, groupJids = [], creatorIds = [], picIds = [], bot = 'partnership', tagAllJids = [] } = req.body as { message?: string; groupJids?: string[]; creatorIds?: string[]; picIds?: string[]; bot?: WaBotKey; tagAllJids?: string[] }
-    if (!visibleBots().includes(bot)) { res.status(400).json({ message: 'Bot tidak dikenal' }); return }
-    if (getWaStatus(bot).status !== 'connected') { res.status(400).json({ message: 'WhatsApp pengirim belum terhubung' }); return }
-    if (!message?.trim()) { res.status(400).json({ message: 'Teks broadcast kosong' }); return }
-    const campaign = await Campaign.findOne({ _id: req.params.id, tenantId })
-    if (!campaign) { res.status(404).json({ message: 'Not found' }); return }
+    const b = req.body as Partial<ShareRequest> & { scheduleAt?: string }
+    const request: ShareRequest = {
+      message: b.message || '', groupJids: b.groupJids ?? [], creatorIds: b.creatorIds ?? [], picIds: b.picIds ?? [],
+      bot: b.bot ?? 'partnership', tagAllJids: b.tagAllJids ?? [],
+    }
+    if (!b.scheduleAt) { res.status(201).json(await runShare(tenantId, req.params.id, request)); return }
 
-    // Cuma grup yang memang diikuti nomor pengirim
-    const memberOf = groupJids.length ? new Set((await listGroups(bot)).map((g) => g.jid)) : new Set<string>()
-    const groups = groupJids.filter((jid) => memberOf.has(jid)).map((jid) => ({ jid }))
-    const creators = creatorIds.length ? await Creator.find({ tenantId, _id: { $in: creatorIds } }, 'phone') : []
-    // DM ke akun PIC (nomor WhatsApp saat sign up PIC)
-    const pics = picIds.length ? await PicUser.find({ tenantId, _id: { $in: picIds } }, 'phone') : []
-    const base = { tenantId, trigger: 'broadcast_campaign' as const, payload: message, campaignId: String(campaign._id), bot }
-    let sent = 0
-    const failed: string[] = []
-    for (const g of groups) {
-      // Grup creator: baris fee PIC/MG dibuang (cuma untuk grup PIC/partner)
-      const payload = NO_PIC_FEE_GROUPS.has(g.jid) ? stripPicMgFee(message) : message
-      await enqueueWaMessage({ ...base, payload, to: g.jid, mentionAll: tagAllJids.includes(g.jid) })
-      sent++
-    }
-    for (const c of creators) {
-      try {
-        await enqueueWaMessage({ ...base, to: c.phone, creatorId: String(c._id) })
-        sent++
-      } catch {
-        failed.push(String(c._id))
-      }
-    }
-    for (const p of pics) {
-      if (!p.phone) { failed.push(String(p._id)); continue }
-      try {
-        await enqueueWaMessage({ ...base, to: p.phone })
-        sent++
-      } catch {
-        failed.push(String(p._id))
-      }
-    }
-    res.status(201).json({ sent, failed })
+    const sendAt = new Date(b.scheduleAt)
+    if (Number.isNaN(sendAt.getTime()) || sendAt.getTime() < Date.now() + 60_000) { res.status(400).json({ message: 'Waktu jadwal harus minimal 1 menit dari sekarang' }); return }
+    if (sendAt.getTime() > Date.now() + 30 * 86_400_000) { res.status(400).json({ message: 'Jadwal maksimal 30 hari ke depan' }); return }
+    if (!visibleBots().includes(request.bot)) { res.status(400).json({ message: 'Bot tidak dikenal' }); return }
+    if (!request.message.trim()) { res.status(400).json({ message: 'Teks broadcast kosong' }); return }
+    if (!(await Campaign.exists({ _id: req.params.id, tenantId }))) { res.status(404).json({ message: 'Not found' }); return }
+    const kind = request.groupJids.length ? 'group' : request.creatorIds.length ? 'creator' : 'pic'
+    const doc = await ScheduledShare.create({ tenantId, campaignId: req.params.id, sendAt, request, kind, createdBy: req.auth!.userId })
+    res.status(201).json({ scheduled: doc })
   } catch (err) {
+    if (err instanceof ShareError) { res.status(err.status).json({ message: err.message }); return }
     res.status(500).json({ message: 'Gagal share broadcast', error: (err as Error).message })
   }
+})
+
+/** Jadwal share campaign ini: yang belum terkirim + riwayat 7 hari terakhir */
+router.get('/:id/share/scheduled', async (req: AuthRequest, res: Response) => {
+  await connectDB()
+  const list = await ScheduledShare.find({
+    tenantId: req.auth!.tenantId, campaignId: req.params.id,
+    $or: [{ status: { $in: ['pending', 'sending'] } }, { sendAt: { $gte: new Date(Date.now() - 7 * 86_400_000) } }],
+  }).select('sendAt status kind sent error request.bot request.groupJids request.creatorIds request.picIds').sort({ sendAt: 1 }).lean()
+  res.json(list)
+})
+
+router.delete('/:id/share/scheduled/:sid', async (req: AuthRequest, res: Response) => {
+  await connectDB()
+  const r = await ScheduledShare.updateOne({ _id: req.params.sid, tenantId: req.auth!.tenantId, campaignId: req.params.id, status: 'pending' }, { status: 'cancelled' })
+  if (!r.modifiedCount) { res.status(400).json({ message: 'Jadwal sudah terkirim atau tidak ditemukan' }); return }
+  res.json({ ok: true })
 })
 
 // Approve client dari tab manual di spreadsheet Listing (client bikin tab sendiri, mis. "List ok"):
