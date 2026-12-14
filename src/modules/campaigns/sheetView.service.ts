@@ -171,19 +171,32 @@ function applicantsTable(campaign: ICampaign, d: CampaignData, opts?: { onlyStag
   // Admin bisa matikan kolom avg views/likes/comments (+ gabungan) per campaign; urutan tetap pakai avg views
   const avg = campaign.criteria?.avgMetrics !== false
   const recentViews = campaign.criteria?.threadsRecentViews === true
+  const askAge = campaign.applyFields?.age === true
+  const askGender = campaign.applyFields?.gender === true
+  const notes = campaign.applicantColumns || []
   const headers = [
     'Creator', 'WhatsApp', 'Email', 'Niche', ...(askDomicile ? ['Provinsi', 'Kota'] : []),
+    ...(askAge ? ['Usia'] : []), ...(askGender ? ['Gender'] : []),
     // Per platform: akun + metrik scan ekstensi KOL Lister (12 post terakhir), lalu gabungan avg views
     ...platforms.flatMap((p) => {
       const l = PLATFORM_LABEL[p] ?? p
       return [`Username ${l}`, `Link Akun ${l}`, `Followers ${l}`, ...(p === 'threads' && recentViews ? ['Recent Views Threads'] : []), ...(avg ? [`Avg Views 12 Post Terakhir ${l}`, `Avg Likes ${l}`, `Avg Comments ${l}`] : [])]
     }),
     ...(avg && platforms.length > 1 ? [`Gabungan Avg Views 12 Post Terakhir ${platforms.map((p) => PLATFORM_LABEL[p] ?? p).join(' + ')}`] : []),
-    'PIC/Partner', 'Handle By', ...custom.map((f) => f.label), 'Hasil Kurasi', 'Alasan Kurasi', 'Tanggal Daftar',
+    'PIC/Partner', 'Handle By', ...custom.map((f) => f.label), ...notes.map((n) => n.label), 'Hasil Kurasi', 'Alasan Kurasi', 'Tanggal Daftar',
   ]
+  // Kunci kolom yang bisa diedit admin (sejajar headers): avg views manual & kolom catatan, sisanya baca saja
+  const keys = [
+    'Creator', 'WhatsApp', 'Email', 'Niche', ...(askDomicile ? ['Provinsi', 'Kota'] : []), ...(askAge ? ['Usia'] : []), ...(askGender ? ['Gender'] : []),
+    ...platforms.flatMap((p) => [`Username ${p}`, `Link ${p}`, `Followers ${p}`, ...(p === 'threads' && recentViews ? ['Recent Views Threads'] : []), ...(avg ? [`avg:${p}`, `Avg Likes ${p}`, `Avg Comments ${p}`] : [])]),
+    ...(avg && platforms.length > 1 ? ['Gabungan'] : []),
+    'PIC/Partner', 'Handle By', ...custom.map((f) => f.id), ...notes.map((n) => `note:${n.id}`), 'Hasil Kurasi', 'Alasan Kurasi', 'Tanggal Daftar',
+  ]
+  // Avg views: isian manual admin menimpa hasil scan ekstensi
+  const avgViews = (a: CampaignData['applications'][number], p: string) => a.manualAvgViews?.[p] ?? d.snapshotByKey.get(`${a._id}:${p}`)?.avgViews
   // Gabungan avg views semua platform yang sudah di-scan; kosong kalau belum ada satu pun (bukan #VALUE!)
   const gabungan = (a: CampaignData['applications'][number]): Cell => {
-    const vals = platforms.map((p) => d.snapshotByKey.get(`${a._id}:${p}`)?.avgViews).filter((v): v is number => typeof v === 'number')
+    const vals = platforms.map((p) => avgViews(a, p)).filter((v): v is number => typeof v === 'number')
     return vals.length ? Math.round(vals.reduce((x, y) => x + y, 0)) : ''
   }
   // Urut gabungan avg views terbesar dulu (seperti sheet listing manual); yang belum di-scan di bawah, urut tanggal daftar
@@ -202,6 +215,7 @@ function applicantsTable(campaign: ICampaign, d: CampaignData, opts?: { onlyStag
       c?.name || '', c?.phone || '', c?.email || '',
       (c?.niches || []).join(', '),
       ...(askDomicile ? [c?.domicile?.province || '', c?.domicile?.city || ''] : []),
+      ...(askAge ? [a.age ?? ''] : []), ...(askGender ? [a.gender === 'male' ? 'Male' : a.gender === 'female' ? 'Female' : ''] : []),
       ...platforms.flatMap((p) => {
         const acc = c?.socials?.find((x) => x.platform === p)
         const snap = d.snapshotByKey.get(`${a._id}:${p}`)
@@ -210,12 +224,13 @@ function applicantsTable(campaign: ICampaign, d: CampaignData, opts?: { onlyStag
         // Followers: hasil scan ekstensi (lebih akurat) kalau ada, kalau belum isian creator saat daftar
         return [username ? `@${username.replace(/^@+/, '')}` : '', link, snap?.followers ?? acc?.followers ?? '',
           ...(p === 'threads' && recentViews ? [a.threadsRecentViews ?? ''] : []),
-          ...(avg ? [round2(snap?.avgViews), round2(snap?.avgLikes), round2(snap?.avgComments)] : [])]
+          ...(avg ? [round2(avgViews(a, p)), round2(snap?.avgLikes), round2(snap?.avgComments)] : [])]
       }),
       ...(avg && platforms.length > 1 ? [gabungan(a)] : []),
       a.picUserId ? d.picById.get(String(a.picUserId)) || '' : '',
       a.handleBy || '',
       ...custom.map((f) => ans(f.id)),
+      ...notes.map((n) => a.adminFields?.[n.id] || ''),
       CURATION_LABELS[a.curationResult] || a.curationResult,
       a.curationReason || '',
       fmtDate(a.createdAt),
@@ -223,8 +238,10 @@ function applicantsTable(campaign: ICampaign, d: CampaignData, opts?: { onlyStag
   })
   // Skema "langsung ke client": status di tab Pendaftar admin = keputusan client (Pending sampai client memutuskan)
   const statusField = opts?.statusField ?? (campaign.approvalFlow === 'client_only' ? 'clientApprovalStatus' : 'status')
+  const editable = (k: string) => k.startsWith('avg:') || k.startsWith('note:')
   return {
     headers, rows,
+    columns: keys.map((key) => ({ key, access: editable(key) ? 'edit' : 'view' })),
     rowIds: applications.map((a) => String(a._id)),
     rowStatus: applications.map((a) => a[statusField]),
     rowSend: applications.map((a) => (a.status === 'accepted' && a.clientApprovalStatus === 'accepted' ? (a.acceptedNotifiedAt ? 'sent' : 'ready') : '')),
@@ -341,13 +358,17 @@ export async function buildSheetView(tenantId: Types.ObjectId | string, campaign
     : kind === 'report' ? reportTable(data)
     : { ...recapTable(campaign, data), byPic: recapByPicTable(campaign, data) }
   const brand = campaign.brandId as unknown as { namaBrand?: string } | null
-  return { campaign: { _id: campaign._id, name: campaign.name, brandName: brand?.namaBrand ?? null, approvalFlow: campaign.approvalFlow ?? 'two_step', waGroupLink: campaign.waGroupLink || '', clientHiddenColumns: [...clientHiddenSet(campaign)] }, ...table }
+  return { campaign: { _id: campaign._id, name: campaign.name, brandName: brand?.namaBrand ?? null, approvalFlow: campaign.approvalFlow ?? 'two_step', waGroupLink: campaign.waGroupLink || '', clientHiddenColumns: [...clientHiddenSet(campaign)], applicantColumns: campaign.applicantColumns || [] }, ...table }
 }
 
 /** Kolom yang disembunyikan dari client (dashboard & sheet client). Diatur admin per kolom di header Master
- * Sheet (Campaign.clientHiddenColumns); default cuma data internal AZERA: WA creator, PIC, Handle by. */
-export const DEFAULT_CLIENT_HIDDEN = ['WhatsApp', 'PIC/Partner', 'Handle By']
-export const clientHiddenSet = (campaign: ICampaign) => new Set(campaign.clientHiddenColumns ?? DEFAULT_CLIENT_HIDDEN)
+ * Sheet (Campaign.clientHiddenColumns); default data internal AZERA: kontak creator, PIC, Handle by, hasil kurasi, konfirmasi talent. */
+export const DEFAULT_CLIENT_HIDDEN = ['WhatsApp', 'Email', 'PIC/Partner', 'Handle By', 'Hasil Kurasi', 'Alasan Kurasi', 'Konfirmasi talent']
+export const clientHiddenSet = (campaign: ICampaign) => new Set(campaign.clientHiddenColumns ?? [
+  ...DEFAULT_CLIENT_HIDDEN,
+  // Pertanyaan "Konfirmasi talent" lama bisa beda huruf besar/kecil, ikut disembunyikan
+  ...(campaign.customFields || []).filter((f) => /konfirmasi talent/i.test(f.label || '')).map((f) => f.label),
+])
 
 /** Tab "Listing" di dashboard client (stage 2): kandidat yang sudah lolos stage 1 (admin), badge &
  * approve-reject = keputusan client. Kolom sama dengan tab Pendaftar admin minus data internal. */
@@ -357,7 +378,7 @@ export async function buildClientApplicantsView(tenantId: Types.ObjectId | strin
   const hidden = clientHiddenSet(campaign)
   const keep = table.headers.map((h, i) => (hidden.has(h) ? -1 : i)).filter((i) => i >= 0)
   // rowLinks (magic link portal creator) sengaja dibuang: client tidak boleh bisa masuk dashboard creator
-  const { rowLinks: _drop, ...rest } = table
+  const { rowLinks: _drop, columns: _cols, ...rest } = table
   return {
     ...rest, headers: keep.map((i) => table.headers[i]), rows: table.rows.map((r) => keep.map((i) => r[i])),
     clientColumns: (campaign.clientColumns || []).filter((c) => c.tab === 'listing').map(({ id, label }) => ({ id, label })),

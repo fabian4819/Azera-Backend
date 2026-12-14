@@ -56,6 +56,9 @@ export interface IApplyFields {
   nichesRequired?: boolean
   /** Field Recent Views Threads (kalau criteria.threadsRecentViews aktif): undefined = wajib */
   threadsRecentViewsRequired?: boolean
+  /** Field Usia & Gender (male/female) di form apply: default tidak ditanya, wajib kalau diaktifkan admin */
+  age?: boolean
+  gender?: boolean
   /** Urutan field form apply hasil drag admin: key default (name, phone, email, niches, domicile,
    * social:<platform>, pic, handleBy) + id custom field. Kosong = urutan default. */
   order?: string[]
@@ -184,9 +187,11 @@ export interface ICampaign extends Document {
   /** Akses creator ke kolom non-progress di tabel portal (key = columnKey di sheetSync.service.ts).
    * Tidak ada entry = pakai default (lihat DEFAULT_VIEW_COLUMNS). Nilai 'edit' diperlakukan 'view'. */
   columnAccess: Map<string, CreatorAccess>
-  /** Kolom Master Sheet yang disembunyikan dari client; undefined = default (WhatsApp, PIC/Partner, Handle By) */
+  /** Kolom Master Sheet yang disembunyikan dari client; undefined = default (lihat DEFAULT_CLIENT_HIDDEN di sheetView.service.ts) */
   clientHiddenColumns?: string[]
   clientColumns: IClientColumn[]
+  /** Kolom bebas admin di tab Pendaftar (catatan dsb), nilainya di Application.adminFields[id] */
+  applicantColumns?: { id: string; label: string }[]
   /** Nama kolom Master Sheet yang diganti admin (key kolom → judul), kolom progress pakai label-nya sendiri */
   columnLabels?: Record<string, string>
   /** Urutan kolom Master Sheet (daftar key) hasil drag & drop admin; kosong = urutan default */
@@ -310,6 +315,8 @@ const CampaignSchema = new Schema<ICampaign>(
       niches: { type: Boolean, default: true },
       nichesRequired: { type: Boolean, default: true },
       threadsRecentViewsRequired: Boolean,
+      age: Boolean,
+      gender: Boolean,
       order: { type: [String], default: undefined },
       descriptions: { type: Schema.Types.Mixed, default: undefined },
     },
@@ -317,6 +324,7 @@ const CampaignSchema = new Schema<ICampaign>(
     columnAccess: { type: Map, of: { type: String, enum: ['hidden', 'view', 'edit'] }, default: {} },
     clientHiddenColumns: { type: [String], default: undefined },
     clientColumns: { type: [{ _id: false, id: String, label: String, tab: { type: String, enum: ['listing', 'tracker'] } }], default: [] },
+    applicantColumns: { type: [{ _id: false, id: String, label: String }], default: undefined },
     columnLabels: { type: Schema.Types.Mixed, default: undefined },
     columnOrder: { type: [String], default: undefined },
     waSenders: { type: Schema.Types.Mixed, default: undefined },

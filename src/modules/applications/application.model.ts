@@ -44,6 +44,13 @@ export interface IApplication extends Document {
   accountKey: string
   /** Isian creator di form Apply kalau Campaign.criteria.threadsRecentViews aktif */
   threadsRecentViews?: number
+  /** Isian form Apply kalau Campaign.applyFields.age / gender aktif */
+  age?: number
+  gender?: 'male' | 'female'
+  /** Isi kolom bebas admin tab Pendaftar (Campaign.applicantColumns), key = id kolom */
+  adminFields?: Record<string, string>
+  /** Avg views isian manual admin per platform, menimpa hasil scan ekstensi (mis. belum pernah post video) */
+  manualAvgViews?: Record<string, number>
   /** Kapan creator dikabari lolos (WA/email), supaya akun-akun buzzer dikabari sekali dalam satu pesan */
   acceptedNotifiedAt?: Date
   /** AD-25: pelacakan pembayaran ke creator, follow-up manual via admin, tanpa otomasi */
@@ -82,6 +89,10 @@ const ApplicationSchema = new Schema<IApplication>(
     account: { platform: String, username: String, followers: Number },
     accountKey: { type: String, default: '' },
     threadsRecentViews: Number,
+    age: Number,
+    gender: { type: String, enum: ['male', 'female'] },
+    adminFields: { type: Schema.Types.Mixed, default: undefined },
+    manualAvgViews: { type: Schema.Types.Mixed, default: undefined },
     acceptedNotifiedAt: Date,
     creatorPaymentStatus: { type: String, enum: ['unpaid', 'paid'], default: 'unpaid' },
   },

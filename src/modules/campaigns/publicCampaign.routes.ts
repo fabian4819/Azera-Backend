@@ -330,6 +330,17 @@ router.post('/:slug/apply', async (req: Request, res: Response) => {
       res.status(400).json({ message: 'Provinsi dan kota wajib diisi' })
       return
     }
+    // Usia & gender cuma ditanya (dan wajib) kalau diaktifkan admin di builder form
+    const age = Number(req.body.age)
+    const gender = req.body.gender === 'male' || req.body.gender === 'female' ? req.body.gender as 'male' | 'female' : undefined
+    if (applyFields.age && !(Number.isInteger(age) && age >= 10 && age <= 100)) {
+      res.status(400).json({ message: 'Usia wajib diisi (angka 10-100)' })
+      return
+    }
+    if (applyFields.gender && !gender) {
+      res.status(400).json({ message: 'Gender wajib dipilih' })
+      return
+    }
     const badSocial = [...socials, ...buzzerAccounts].find((s) => !s.username || Number.isNaN(s.followers))
     if (badSocial) {
       res.status(400).json({ message: `Username & jumlah followers ${badSocial.platform} wajib diisi` })
@@ -445,6 +456,8 @@ router.post('/:slug/apply', async (req: Request, res: Response) => {
         customAnswers: customAnswers || {},
         picUserId: validatedPicUserId,
         handleBy: applyFields.handleBy ? handleBy || undefined : undefined,
+        ...(applyFields.age ? { age } : {}),
+        ...(applyFields.gender ? { gender } : {}),
         ...(() => {
           const rv = !askRecentViews ? undefined : account ? (account.platform === 'threads' ? rvByAccount.get(accountKeyOf(account)) : undefined) : mainRv
           return rv === undefined ? {} : { threadsRecentViews: Math.floor(rv) }

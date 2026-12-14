@@ -453,6 +453,40 @@ router.patch('/:id/sheet/recap-cell', async (req: AuthRequest, res: Response) =>
   }
 })
 
+// Tab Pendaftar: kolom catatan admin (note:<id>) & avg views manual (avg:<platform>), kosong = hapus isian
+router.patch('/:id/sheet/applicant-cell', async (req: AuthRequest, res: Response) => {
+  try {
+    await connectDB()
+    const { applicationId, columnKey, value } = req.body as { applicationId: string; columnKey: string; value: string }
+    const campaign = await Campaign.findOne({ _id: req.params.id, tenantId: req.auth!.tenantId }).select('applicantColumns criteria')
+    if (!campaign) { res.status(404).json({ message: 'Campaign tidak ditemukan' }); return }
+    const text = String(value ?? '').trim()
+    const [type, ref] = String(columnKey ?? '').split(':')
+    let path: string
+    let val: string | number
+    if (type === 'note' && campaign.applicantColumns?.some((c) => c.id === ref)) {
+      path = `adminFields.${ref}`
+      val = text.slice(0, 2000)
+    } else if (type === 'avg' && (campaign.criteria?.platforms || []).includes(ref as never)) {
+      path = `manualAvgViews.${ref}`
+      val = Number(text.replace(/[.,\s]/g, ''))
+      if (text && !(Number.isFinite(val) && val >= 0)) { res.status(400).json({ message: 'Avg views harus angka' }); return }
+    } else {
+      res.status(400).json({ message: 'Kolom ini tidak bisa diedit' }); return
+    }
+    const application = await Application.findOneAndUpdate(
+      { _id: applicationId, campaignId: campaign._id, tenantId: req.auth!.tenantId },
+      text ? { $set: { [path]: val } } : { $unset: { [path]: 1 } },
+      { new: true },
+    )
+    if (!application) { res.status(404).json({ message: 'Baris tidak ditemukan' }); return }
+    scheduleWorkbookSync(req.auth!.tenantId, campaign._id)
+    res.json({ ok: true })
+  } catch (err) {
+    sendCellError(res, err)
+  }
+})
+
 router.patch('/:id/sheet/recap-pic-cell', async (req: AuthRequest, res: Response) => {
   try {
     await connectDB()
@@ -548,7 +582,7 @@ const EDITABLE_FIELDS = [
   'briefContent', 'waGroupLink', 'targetKpi', 'status', 'applyOpen',
   'customFields', 'applyFields', 'progressColumns', 'columnAccess',
   'feeNote', 'benefits', 'requirements', 'infoLink', 'approvalFlow', 'columnLabels', 'columnOrder', 'waSenders',
-  'clientHiddenColumns', 'clientColumns',
+  'clientHiddenColumns', 'clientColumns', 'applicantColumns',
 ] as const
 
 function sanitizeApplyFields(a: Record<string, unknown> = {}) {
@@ -562,6 +596,7 @@ function sanitizeApplyFields(a: Record<string, unknown> = {}) {
   return {
     pic: a.pic !== false, handleBy: a.handleBy !== false, handleByRequired: a.handleByRequired === true,
     niches: a.niches !== false, nichesRequired: a.nichesRequired !== false, threadsRecentViewsRequired: a.threadsRecentViewsRequired !== false,
+    age: a.age === true, gender: a.gender === true,
     ...(order?.length ? { order } : {}), ...(Object.keys(descriptions).length ? { descriptions } : {}),
   }
 }
@@ -638,6 +673,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response) => {
     }
     if ('progressColumns' in updates) updates.progressColumns = sanitizeProgressColumns(updates.progressColumns)
     if ('clientColumns' in updates) updates.clientColumns = sanitizeClientColumns(updates.clientColumns)
+    if ('applicantColumns' in updates) updates.applicantColumns = sanitizeClientColumns(updates.applicantColumns).map(({ id, label }) => ({ id, label }))
     if ('columnAccess' in updates) updates.columnAccess = sanitizeColumnAccess(updates.columnAccess)
     if ('columnLabels' in updates) updates.columnLabels = sanitizeColumnLabels(updates.columnLabels)
     if ('columnOrder' in updates) updates.columnOrder = sanitizeColumnOrder(updates.columnOrder)
