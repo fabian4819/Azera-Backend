@@ -540,6 +540,22 @@ router.post('/:id/recap/request-bank-info', async (req: AuthRequest, res: Respon
   }
 })
 
+// Gambar contoh di pertanyaan form Apply (builder); tanpa campaign id karena dipakai juga saat campaign baru dibuat
+router.post('/form-image', (req: AuthRequest, res: Response, next) => {
+  upload.single('file')(req, res, (err: unknown) => {
+    if (err) { res.status(400).json({ message: 'File harus gambar, maksimal 5MB' }); return }
+    next()
+  })
+}, async (req: AuthRequest, res: Response) => {
+  try {
+    const file = (req as AuthRequest & { file?: { buffer: Buffer } }).file
+    if (!file) { res.status(400).json({ message: 'File tidak ditemukan' }); return }
+    res.json({ url: await uploadToCloudinary(file.buffer, 'apply-form-examples') })
+  } catch {
+    res.status(500).json({ message: 'Gagal upload' })
+  }
+})
+
 router.post('/:id/sheet/cell/upload', upload.array('files', 6), async (req: AuthRequest, res: Response) => {
   try {
     await connectDB()

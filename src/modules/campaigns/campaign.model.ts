@@ -41,6 +41,8 @@ export interface ICustomField {
   required: boolean
   /** Dipakai untuk type 'select' (pilih satu) & 'checkbox' (bisa lebih dari satu) */
   options?: string[]
+  /** Gambar contoh dari admin (mis. contoh screenshot yang benar), tampil di bawah keterangan */
+  imageUrl?: string
 }
 
 /**
@@ -56,7 +58,7 @@ export interface IApplyFields {
   nichesRequired?: boolean
   /** Field Recent Views Threads (kalau criteria.threadsRecentViews aktif): undefined = wajib */
   threadsRecentViewsRequired?: boolean
-  /** Field Usia & Gender (male/female) di form apply: default tidak ditanya, wajib kalau diaktifkan admin */
+  /** Lama: Usia (angka) & Gender di form apply. Campaign baru pakai criteria.ages / criteria.genders (pilihan) */
   age?: boolean
   gender?: boolean
   /** Urutan field form apply hasil drag admin: key default (name, phone, email, niches, domicile,
@@ -122,6 +124,10 @@ export interface ICampaign extends Document {
     /** Campaign buzzer: maks akun per platform yang boleh didaftarkan satu creator (ada nilai > 0 = buzzer).
      * Tiap akun jadi satu Application (baris sendiri di semua sheet), lihat Application.account. */
     buzzerMax?: Partial<Record<'instagram' | 'tiktok' | 'threads' | 'x', number>>
+    /** Pilihan rentang usia di form Apply (mis. "18-24"); kosong = usia tidak ditanya (kecuali applyFields.age lama) */
+    ages?: string[]
+    /** Pilihan gender di form Apply ('male' | 'female'); kosong = tidak ditanya (kecuali applyFields.gender lama) */
+    genders?: string[]
   }
   type: 'online' | 'offline'
   /** date: teks bebas ("12-26 Desember 2026", "14 & 17 Desember 2026"); campaign lama masih Date */
@@ -210,6 +216,7 @@ const CustomFieldSchema = new Schema<ICustomField>(
     type: { type: String, enum: ['text', 'textarea', 'number', 'select', 'checkbox', 'file'], required: true },
     required: { type: Boolean, default: false },
     options: [String],
+    imageUrl: String,
   },
   { _id: false }
 )
@@ -255,6 +262,8 @@ const CampaignSchema = new Schema<ICampaign>(
       avgMetrics: Boolean,
       threadsRecentViews: Boolean,
       buzzerMax: { instagram: Number, tiktok: Number, threads: Number, x: Number },
+      ages: { type: [String], default: undefined },
+      genders: { type: [String], default: undefined },
     },
     type: { type: String, enum: ['online', 'offline'], default: 'online' },
     eventDetails: {

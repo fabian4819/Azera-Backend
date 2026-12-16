@@ -7,6 +7,8 @@ export interface ITenant extends Document {
     waNumber?: string
     /** Link undangan grup WA PIC (grup minta izin bergabung, admin approve di WA), tampil di portal PIC */
     picGroupLink?: string
+    /** Grup WA management partner under Azera (akun kind 'management') */
+    managementGroupLink?: string
     contactEmail?: string
     /** Toggle bot balasan otomatis (leadBot) per bot, undefined dianggap aktif */
     autoReply?: { partnership?: boolean; creator?: boolean }
@@ -34,6 +36,7 @@ const TenantSchema = new Schema<ITenant>(
     settings: {
       waNumber: String,
       picGroupLink: String,
+      managementGroupLink: String,
       contactEmail: String,
       autoReply: { partnership: Boolean, creator: Boolean },
       financeRecapColumns: [{ _id: false, key: String, label: String, type: { type: String, enum: ['text', 'income', 'expense'] } }],

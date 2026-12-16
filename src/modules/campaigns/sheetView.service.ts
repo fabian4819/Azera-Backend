@@ -171,8 +171,8 @@ function applicantsTable(campaign: ICampaign, d: CampaignData, opts?: { onlyStag
   // Admin bisa matikan kolom avg views/likes/comments (+ gabungan) per campaign; urutan tetap pakai avg views
   const avg = campaign.criteria?.avgMetrics !== false
   const recentViews = campaign.criteria?.threadsRecentViews === true
-  const askAge = campaign.applyFields?.age === true
-  const askGender = campaign.applyFields?.gender === true
+  const askAge = Boolean(campaign.criteria?.ages?.length) || campaign.applyFields?.age === true
+  const askGender = Boolean(campaign.criteria?.genders?.length) || campaign.applyFields?.gender === true
   const notes = campaign.applicantColumns || []
   const headers = [
     'Creator', 'WhatsApp', 'Email', 'Niche', ...(askDomicile ? ['Provinsi', 'Kota'] : []),

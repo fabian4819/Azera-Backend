@@ -148,16 +148,18 @@ picPortalRouter.get('/leaderboard', async (req: AuthRequest, res: Response) => {
   }
 })
 
-const PROFILE_FIELDS = 'name city ownerName position email phone backupPhone socialMedia portfolio paymentInfo createdAt'
+const PROFILE_FIELDS = 'kind name city ownerName position email phone backupPhone socialMedia portfolio paymentInfo createdAt'
 const EDITABLE_PROFILE = ['city', 'ownerName', 'position', 'phone', 'backupPhone', 'socialMedia', 'portfolio'] as const
 const EDITABLE_PAYMENT = ['methodName', 'accountNumber', 'accountName'] as const
 
 picPortalRouter.get('/me', async (req: AuthRequest, res: Response) => {
   try {
     await connectDB()
-    const [picUser, tenant] = await Promise.all([PicUser.findById(req.auth!.userId).select(PROFILE_FIELDS), Tenant.findById(req.auth!.tenantId).select('settings.picGroupLink')])
+    const [picUser, tenant] = await Promise.all([PicUser.findById(req.auth!.userId).select(PROFILE_FIELDS), Tenant.findById(req.auth!.tenantId).select('settings.picGroupLink settings.managementGroupLink')])
     if (!picUser) { res.status(404).json({ message: 'Not found' }); return }
-    res.json({ ...picUser.toJSON(), picGroupLink: tenant?.settings?.picGroupLink || '' })
+    // Akun PIC dapat grup PIC, akun management dapat grup management under Azera
+    const links = groupLinks(tenant?.settings)
+    res.json({ ...picUser.toJSON(), picGroupLink: picUser.kind === 'management' ? links.managementGroupLink : links.picGroupLink })
   } catch {
     res.status(500).json({ message: 'Server error' })
   }
@@ -213,15 +215,25 @@ picPortalRouter.get('/campaigns/:id/dashboard', async (req: AuthRequest, res: Re
 })
 
 // Daftar akun PIC/Handle-by untuk menu admin, dipakai buat cari email saat assign ke campaign.
+// Grup WA dari Azera (Des 2026), dipakai selama admin belum mengisi link sendiri di menu PIC
+const DEFAULT_GROUP_LINKS = {
+  picGroupLink: 'https://chat.whatsapp.com/IVDCR4mrb9nKWecIIvPD5Z',
+  managementGroupLink: 'https://chat.whatsapp.com/KQYiNHlAGw36FEeGrR1jW9',
+}
+const groupLinks = (s?: { picGroupLink?: string; managementGroupLink?: string }) => ({
+  picGroupLink: s?.picGroupLink || DEFAULT_GROUP_LINKS.picGroupLink,
+  managementGroupLink: s?.managementGroupLink || DEFAULT_GROUP_LINKS.managementGroupLink,
+})
+
 export const picAdminRouter = Router()
 picAdminRouter.use(requireAuth, requireRole('owner', 'admin', 'ce'))
 
-// Link grup WA PIC (tampil di portal PIC setelah daftar)
+// Link grup WA PIC & management (tampil di portal setelah daftar)
 picAdminRouter.get('/settings', async (req: AuthRequest, res: Response) => {
   try {
     await connectDB()
-    const tenant = await Tenant.findById(req.auth!.tenantId).select('settings.picGroupLink')
-    res.json({ picGroupLink: tenant?.settings?.picGroupLink || '' })
+    const tenant = await Tenant.findById(req.auth!.tenantId).select('settings.picGroupLink settings.managementGroupLink')
+    res.json(groupLinks(tenant?.settings))
   } catch {
     res.status(500).json({ message: 'Server error' })
   }
@@ -230,10 +242,16 @@ picAdminRouter.get('/settings', async (req: AuthRequest, res: Response) => {
 picAdminRouter.put('/settings', async (req: AuthRequest, res: Response) => {
   try {
     await connectDB()
-    const link = String(req.body.picGroupLink ?? '').trim()
-    if (link && !/^https:\/\/chat\.whatsapp\.com\/\S+$/.test(link)) { res.status(400).json({ message: 'Link harus link undangan grup WhatsApp (https://chat.whatsapp.com/...)' }); return }
-    await Tenant.updateOne({ _id: req.auth!.tenantId }, { 'settings.picGroupLink': link || undefined })
-    res.json({ picGroupLink: link })
+    const update: Record<string, string | undefined> = {}
+    for (const key of ['picGroupLink', 'managementGroupLink'] as const) {
+      if (!(key in req.body)) continue
+      const link = String(req.body[key] ?? '').trim()
+      if (link && !/^https:\/\/chat\.whatsapp\.com\/\S+$/.test(link)) { res.status(400).json({ message: 'Link harus link undangan grup WhatsApp (https://chat.whatsapp.com/...)' }); return }
+      update[`settings.${key}`] = link || undefined
+    }
+    await Tenant.updateOne({ _id: req.auth!.tenantId }, update)
+    const tenant = await Tenant.findById(req.auth!.tenantId).select('settings.picGroupLink settings.managementGroupLink')
+    res.json(groupLinks(tenant?.settings))
   } catch {
     res.status(500).json({ message: 'Server error' })
   }

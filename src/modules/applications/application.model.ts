@@ -45,7 +45,8 @@ export interface IApplication extends Document {
   /** Isian creator di form Apply kalau Campaign.criteria.threadsRecentViews aktif */
   threadsRecentViews?: number
   /** Isian form Apply kalau Campaign.applyFields.age / gender aktif */
-  age?: number
+  /** Rentang usia pilihan (criteria.ages), atau angka di campaign lama */
+  age?: number | string
   gender?: 'male' | 'female'
   /** Isi kolom bebas admin tab Pendaftar (Campaign.applicantColumns), key = id kolom */
   adminFields?: Record<string, string>
@@ -89,7 +90,7 @@ const ApplicationSchema = new Schema<IApplication>(
     account: { platform: String, username: String, followers: Number },
     accountKey: { type: String, default: '' },
     threadsRecentViews: Number,
-    age: Number,
+    age: Schema.Types.Mixed,
     gender: { type: String, enum: ['male', 'female'] },
     adminFields: { type: Schema.Types.Mixed, default: undefined },
     manualAvgViews: { type: Schema.Types.Mixed, default: undefined },

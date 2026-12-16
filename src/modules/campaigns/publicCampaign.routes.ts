@@ -330,14 +330,19 @@ router.post('/:slug/apply', async (req: Request, res: Response) => {
       res.status(400).json({ message: 'Provinsi dan kota wajib diisi' })
       return
     }
-    // Usia & gender cuma ditanya (dan wajib) kalau diaktifkan admin di builder form
-    const age = Number(req.body.age)
-    const gender = req.body.gender === 'male' || req.body.gender === 'female' ? req.body.gender as 'male' | 'female' : undefined
-    if (applyFields.age && !(Number.isInteger(age) && age >= 10 && age <= 100)) {
-      res.status(400).json({ message: 'Usia wajib diisi (angka 10-100)' })
+    // Usia & gender cuma ditanya (dan wajib) kalau diatur di kriteria campaign (pilihan), atau toggle lama (usia angka)
+    const ageOptions = campaign.criteria?.ages || []
+    const genderOptions = campaign.criteria?.genders?.length ? campaign.criteria.genders : applyFields.gender ? ['male', 'female'] : []
+    const askAge = ageOptions.length > 0 || applyFields.age === true
+    const age: number | string | undefined = ageOptions.length
+      ? (ageOptions.includes(String(req.body.age)) ? String(req.body.age) : undefined)
+      : (Number.isInteger(Number(req.body.age)) && Number(req.body.age) >= 10 && Number(req.body.age) <= 100 ? Number(req.body.age) : undefined)
+    const gender = genderOptions.includes(req.body.gender) ? req.body.gender as 'male' | 'female' : undefined
+    if (askAge && age === undefined) {
+      res.status(400).json({ message: 'Usia wajib dipilih' })
       return
     }
-    if (applyFields.gender && !gender) {
+    if (genderOptions.length && !gender) {
       res.status(400).json({ message: 'Gender wajib dipilih' })
       return
     }
@@ -456,8 +461,8 @@ router.post('/:slug/apply', async (req: Request, res: Response) => {
         customAnswers: customAnswers || {},
         picUserId: validatedPicUserId,
         handleBy: applyFields.handleBy ? handleBy || undefined : undefined,
-        ...(applyFields.age ? { age } : {}),
-        ...(applyFields.gender ? { gender } : {}),
+        ...(askAge ? { age } : {}),
+        ...(gender ? { gender } : {}),
         ...(() => {
           const rv = !askRecentViews ? undefined : account ? (account.platform === 'threads' ? rvByAccount.get(accountKeyOf(account)) : undefined) : mainRv
           return rv === undefined ? {} : { threadsRecentViews: Math.floor(rv) }

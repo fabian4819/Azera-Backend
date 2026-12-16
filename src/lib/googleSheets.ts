@@ -440,10 +440,13 @@ export async function writeWorkbookTabs(spreadsheetId: string, tabs: WorkbookTab
   }
   const sheetIdOf = (title: string) => meta.find((sh) => sh.properties?.title === title)?.properties?.sheetId
   const ours = meta.filter((sh) => tabs.some((t) => t.title === sh.properties?.title))
-  // Tabel Google Sheets (Format > Convert to table) & kunci kolom ikut ukuran/susunan data, jadi tiap sync:
-  // buang tabel & kunci lama, tulis ulang isi, buat lagi. Gagal format tidak boleh menggagalkan isi data.
+  // Kunci kolom ikut ukuran/susunan data, jadi tiap sync dibuang lalu dibuat lagi. Tabel Google Sheets TIDAK
+  // dibuang (diubah ukurannya di bawah): hapus-buat ulang tabel ikut membuang filter/sembunyi kolom yang dipasang
+  // orang di sheet, jadi tiap ada data baru filternya hilang. Gagal format tidak boleh menggagalkan isi data.
+  const tableIdOf = (title: string) => meta.find((sh) => sh.properties?.title === title)?.tables?.[0]?.tableId ?? undefined
   const cleanup = [
-    ...ours.flatMap((sh) => sh.tables || []).map((t) => ({ deleteTable: { tableId: t.tableId } })),
+    // Tab ber-groups pakai format biasa (bukan tabel, tidak bisa merge di dalam tabel)
+    ...tabs.filter((t) => t.groups && tableIdOf(t.title)).map((t) => ({ deleteTable: { tableId: tableIdOf(t.title) } })),
     ...ours.flatMap((sh) => sh.protectedRanges || []).filter((p) => p.description === LOCK_DESCRIPTION)
       .map((p) => ({ deleteProtectedRange: { protectedRangeId: p.protectedRangeId } })),
     // Sel gabungan sync sebelumnya WAJIB dilepas sebelum nilai ditulis: kalau baris bergeser (mis. invoice baru
@@ -493,31 +496,42 @@ export async function writeWorkbookTabs(spreadsheetId: string, tabs: WorkbookTab
   })
   if (leftovers.length) await sheets.spreadsheets.values.batchClear({ spreadsheetId, requestBody: { ranges: leftovers } })
   const { email: serviceEmail } = creds()
-  const tables = tabs.flatMap((t) => {
+  const tableSpec = (t: WorkbookTab) => {
     const sheetId = sheetIdOf(t.title)
     const headers = t.values[0] || []
-    if (sheetId == null || !headers.length || t.groups) return []
-    return [
-      {
-        addTable: {
-          table: {
-            name: t.title,
-            // Tabel minimal header + 1 baris; baris total (Report/Recap) sengaja di luar tabel, tepat di bawahnya
-            range: { sheetId, startRowIndex: 0, endRowIndex: Math.max(t.tableRows, 2), startColumnIndex: 0, endColumnIndex: headers.length },
-            columnProperties: uniqueNames(headers).map((columnName, columnIndex) => {
-              const options = t.dropdowns?.[columnIndex]
-              return options
-                ? { columnIndex, columnName, columnType: 'DROPDOWN', dataValidationRule: { condition: { type: 'ONE_OF_LIST', values: options.map((userEnteredValue) => ({ userEnteredValue })) } } }
-                : { columnIndex, columnName }
-            }),
-          },
-        },
-      },
-    ]
-  })
-  if (tables.length) {
-    await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: tables } })
-      .catch((err) => console.error('Sheets addTable error:', (err as Error).message))
+    if (sheetId == null || !headers.length || t.groups) return null
+    return {
+      name: t.title,
+      // Tabel minimal header + 1 baris; baris total (Report/Recap) sengaja di luar tabel, tepat di bawahnya
+      range: { sheetId, startRowIndex: 0, endRowIndex: Math.max(t.tableRows, 2), startColumnIndex: 0, endColumnIndex: headers.length },
+      columnProperties: uniqueNames(headers).map((columnName, columnIndex) => {
+        const options = t.dropdowns?.[columnIndex]
+        return options
+          ? { columnIndex, columnName, columnType: 'DROPDOWN', dataValidationRule: { condition: { type: 'ONE_OF_LIST', values: options.map((userEnteredValue) => ({ userEnteredValue })) } } }
+          : { columnIndex, columnName }
+      }),
+    }
+  }
+  // Tabel yang sudah ada diubah ukuran/kolomnya (filter orang tetap); gagal (mis. susunan kolom berubah drastis)
+  // → baru dibuang & dibuat ulang untuk tab itu saja.
+  for (const t of tabs) {
+    const spec = tableSpec(t)
+    if (!spec) continue
+    const tableId = tableIdOf(t.title)
+    const add = () => sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: [{ addTable: { table: spec } }] } })
+    try {
+      if (!tableId) await add()
+      else {
+        await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: [{ updateTable: { table: { tableId, ...spec }, fields: 'range,columnProperties' } }] } })
+          .catch(async (err) => {
+            console.error('Sheets updateTable error, buat ulang tabel:', (err as Error).message)
+            await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: [{ deleteTable: { tableId } }] } })
+            await add()
+          })
+      }
+    } catch (err) {
+      console.error('Sheets addTable error:', (err as Error).message)
+    }
   }
   // Tampilan filter siap pakai, dibuat ulang tiap sync supaya ikut ukuran data (filter biasa tidak bisa di range terkunci)
   const views = tabs.flatMap((t) => {
