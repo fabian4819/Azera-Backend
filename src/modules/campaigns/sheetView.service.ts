@@ -171,7 +171,7 @@ function applicantsTable(campaign: ICampaign, d: CampaignData, opts?: { onlyStag
   // Admin bisa matikan kolom avg views/likes/comments (+ gabungan) per campaign; urutan tetap pakai avg views
   const avg = campaign.criteria?.avgMetrics !== false
   const recentViews = campaign.criteria?.threadsRecentViews === true
-  const askAge = Boolean(campaign.criteria?.ages?.length) || campaign.applyFields?.age === true
+  const askAge = campaign.criteria?.askAge === true || Boolean(campaign.criteria?.ages?.length) || campaign.applyFields?.age === true
   const askGender = Boolean(campaign.criteria?.genders?.length) || campaign.applyFields?.gender === true
   const notes = campaign.applicantColumns || []
   const headers = [
@@ -185,7 +185,7 @@ function applicantsTable(campaign: ICampaign, d: CampaignData, opts?: { onlyStag
     ...(avg && platforms.length > 1 ? [`Gabungan Avg Views 12 Post Terakhir ${platforms.map((p) => PLATFORM_LABEL[p] ?? p).join(' + ')}`] : []),
     'PIC/Partner', 'Handle By', ...custom.map((f) => f.label), ...notes.map((n) => n.label), 'Hasil Kurasi', 'Alasan Kurasi', 'Tanggal Daftar',
   ]
-  // Kunci kolom yang bisa diedit admin (sejajar headers): avg views manual & kolom catatan, sisanya baca saja
+  // Kunci kolom (sejajar headers): avg:/note: punya penyimpanan sendiri, sisanya isian manual di cellOverrides
   const keys = [
     'Creator', 'WhatsApp', 'Email', 'Niche', ...(askDomicile ? ['Provinsi', 'Kota'] : []), ...(askAge ? ['Usia'] : []), ...(askGender ? ['Gender'] : []),
     ...platforms.flatMap((p) => [`Username ${p}`, `Link ${p}`, `Followers ${p}`, ...(p === 'threads' && recentViews ? ['Recent Views Threads'] : []), ...(avg ? [`avg:${p}`, `Avg Likes ${p}`, `Avg Comments ${p}`] : [])]),
@@ -211,7 +211,7 @@ function applicantsTable(campaign: ICampaign, d: CampaignData, opts?: { onlyStag
       const v = a.customAnswers?.[id]
       return Array.isArray(v) ? v.join(', ') : v || ''
     }
-    return [
+    const row: Cell[] = [
       c?.name || '', c?.phone || '', c?.email || '',
       (c?.niches || []).join(', '),
       ...(askDomicile ? [c?.domicile?.province || '', c?.domicile?.city || ''] : []),
@@ -235,13 +235,13 @@ function applicantsTable(campaign: ICampaign, d: CampaignData, opts?: { onlyStag
       a.curationReason || '',
       fmtDate(a.createdAt),
     ]
+    return row.map((v, i) => a.cellOverrides?.[keys[i]] ?? v)
   })
   // Skema "langsung ke client": status di tab Pendaftar admin = keputusan client (Pending sampai client memutuskan)
   const statusField = opts?.statusField ?? (campaign.approvalFlow === 'client_only' ? 'clientApprovalStatus' : 'status')
-  const editable = (k: string) => k.startsWith('avg:') || k.startsWith('note:')
   return {
     headers, rows,
-    columns: keys.map((key) => ({ key, access: editable(key) ? 'edit' : 'view' })),
+    columns: keys.map((key) => ({ key, access: 'edit' })),
     rowIds: applications.map((a) => String(a._id)),
     rowStatus: applications.map((a) => a[statusField]),
     rowSend: applications.map((a) => (a.status === 'accepted' && a.clientApprovalStatus === 'accepted' ? (a.acceptedNotifiedAt ? 'sent' : 'ready') : '')),

@@ -58,7 +58,7 @@ export interface IApplyFields {
   nichesRequired?: boolean
   /** Field Recent Views Threads (kalau criteria.threadsRecentViews aktif): undefined = wajib */
   threadsRecentViewsRequired?: boolean
-  /** Lama: Usia (angka) & Gender di form apply. Campaign baru pakai criteria.ages / criteria.genders (pilihan) */
+  /** Lama: Usia (angka) & Gender di form apply. Campaign baru pakai criteria.askAge / criteria.genders */
   age?: boolean
   gender?: boolean
   /** Urutan field form apply hasil drag admin: key default (name, phone, email, niches, domicile,
@@ -124,7 +124,9 @@ export interface ICampaign extends Document {
     /** Campaign buzzer: maks akun per platform yang boleh didaftarkan satu creator (ada nilai > 0 = buzzer).
      * Tiap akun jadi satu Application (baris sendiri di semua sheet), lihat Application.account. */
     buzzerMax?: Partial<Record<'instagram' | 'tiktok' | 'threads' | 'x', number>>
-    /** Pilihan rentang usia di form Apply (mis. "18-24"); kosong = usia tidak ditanya (kecuali applyFields.age lama) */
+    /** Form Apply tanya usia (isian angka, wajib) */
+    askAge?: boolean
+    /** Lama: pilihan rentang usia; sekarang cuma tanda usia ditanya (isian angka) */
     ages?: string[]
     /** Pilihan gender di form Apply ('male' | 'female'); kosong = tidak ditanya (kecuali applyFields.gender lama) */
     genders?: string[]
@@ -262,6 +264,7 @@ const CampaignSchema = new Schema<ICampaign>(
       avgMetrics: Boolean,
       threadsRecentViews: Boolean,
       buzzerMax: { instagram: Number, tiktok: Number, threads: Number, x: Number },
+      askAge: Boolean,
       ages: { type: [String], default: undefined },
       genders: { type: [String], default: undefined },
     },

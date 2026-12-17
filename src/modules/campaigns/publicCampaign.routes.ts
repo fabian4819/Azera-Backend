@@ -330,16 +330,13 @@ router.post('/:slug/apply', async (req: Request, res: Response) => {
       res.status(400).json({ message: 'Provinsi dan kota wajib diisi' })
       return
     }
-    // Usia & gender cuma ditanya (dan wajib) kalau diatur di kriteria campaign (pilihan), atau toggle lama (usia angka)
-    const ageOptions = campaign.criteria?.ages || []
+    // Usia (isian angka) & gender (pilihan) cuma ditanya (dan wajib) kalau diatur di kriteria campaign, atau toggle lama
     const genderOptions = campaign.criteria?.genders?.length ? campaign.criteria.genders : applyFields.gender ? ['male', 'female'] : []
-    const askAge = ageOptions.length > 0 || applyFields.age === true
-    const age: number | string | undefined = ageOptions.length
-      ? (ageOptions.includes(String(req.body.age)) ? String(req.body.age) : undefined)
-      : (Number.isInteger(Number(req.body.age)) && Number(req.body.age) >= 10 && Number(req.body.age) <= 100 ? Number(req.body.age) : undefined)
+    const askAge = campaign.criteria?.askAge === true || Boolean(campaign.criteria?.ages?.length) || applyFields.age === true
+    const age = Number.isInteger(Number(req.body.age)) && Number(req.body.age) >= 10 && Number(req.body.age) <= 100 ? Number(req.body.age) : undefined
     const gender = genderOptions.includes(req.body.gender) ? req.body.gender as 'male' | 'female' : undefined
     if (askAge && age === undefined) {
-      res.status(400).json({ message: 'Usia wajib dipilih' })
+      res.status(400).json({ message: 'Usia wajib diisi (angka 10-100)' })
       return
     }
     if (genderOptions.length && !gender) {

@@ -52,6 +52,8 @@ export interface IApplication extends Document {
   adminFields?: Record<string, string>
   /** Avg views isian manual admin per platform, menimpa hasil scan ekstensi (mis. belum pernah post video) */
   manualAvgViews?: Record<string, number>
+  /** Isian manual admin di tab Pendaftar per kunci kolom, menimpa nilai asli (cuma di sheet campaign ini) */
+  cellOverrides?: Record<string, string | number>
   /** Kapan creator dikabari lolos (WA/email), supaya akun-akun buzzer dikabari sekali dalam satu pesan */
   acceptedNotifiedAt?: Date
   /** AD-25: pelacakan pembayaran ke creator, follow-up manual via admin, tanpa otomasi */
@@ -94,6 +96,7 @@ const ApplicationSchema = new Schema<IApplication>(
     gender: { type: String, enum: ['male', 'female'] },
     adminFields: { type: Schema.Types.Mixed, default: undefined },
     manualAvgViews: { type: Schema.Types.Mixed, default: undefined },
+    cellOverrides: { type: Schema.Types.Mixed, default: undefined },
     acceptedNotifiedAt: Date,
     creatorPaymentStatus: { type: String, enum: ['unpaid', 'paid'], default: 'unpaid' },
   },

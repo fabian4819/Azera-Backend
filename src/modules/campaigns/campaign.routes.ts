@@ -453,7 +453,7 @@ router.patch('/:id/sheet/recap-cell', async (req: AuthRequest, res: Response) =>
   }
 })
 
-// Tab Pendaftar: kolom catatan admin (note:<id>) & avg views manual (avg:<platform>), kosong = hapus isian
+// Tab Pendaftar: semua sel bisa diedit admin. Catatan (note:<id>), avg views manual (avg:<platform>), sisanya cellOverrides; kosong = hapus isian
 router.patch('/:id/sheet/applicant-cell', async (req: AuthRequest, res: Response) => {
   try {
     await connectDB()
@@ -471,6 +471,10 @@ router.patch('/:id/sheet/applicant-cell', async (req: AuthRequest, res: Response
       path = `manualAvgViews.${ref}`
       val = Number(text.replace(/[.,\s]/g, ''))
       if (text && !(Number.isFinite(val) && val >= 0)) { res.status(400).json({ message: 'Avg views harus angka' }); return }
+    } else if (/^[\w :+-]{1,80}$/.test(String(columnKey))) {
+      // Kolom lain: isian manual admin menimpa data asli di sheet ini saja (profil creator tidak berubah)
+      path = `cellOverrides.${columnKey}`
+      val = /^\d+$/.test(text) ? Number(text) : text.slice(0, 2000)
     } else {
       res.status(400).json({ message: 'Kolom ini tidak bisa diedit' }); return
     }
