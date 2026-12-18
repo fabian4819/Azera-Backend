@@ -604,6 +604,11 @@ class WaBot {
           } catch (err) {
             // Detail error kirim (stack = query WA mana yang ditolak, data = kode error WA) supaya bisa dilacak dari docker logs
             console.error(`WA[${this.id}] send failed to ${item.to}:`, (err as Error)?.stack, JSON.stringify((err as { data?: unknown; output?: unknown })?.data ?? (err as { output?: unknown })?.output ?? null))
+            // ponytail: diagnosa sementara bad-request 1:1 (perangkat mana yang kuncinya ditolak), hapus setelah ketemu
+            try {
+              const sock = this.sock as unknown as { getUSyncDevices?: (j: string[], c: boolean, i: boolean) => Promise<unknown>; user?: { id: string } }
+              if (sock?.getUSyncDevices && sock.user) console.error(`WA[${this.id}] devices`, JSON.stringify(await sock.getUSyncDevices([sock.user.id, toJid(item.to)], false, true)))
+            } catch (e) { console.error(`WA[${this.id}] devices lookup failed`, (e as Error).message) }
             // Putus di tengah kirim: biarkan di antrean, coba lagi saat tersambung (atau langsung ke backup)
             if (this.status !== 'connected' && !item.fallback) return
             if (item.fallback) {
