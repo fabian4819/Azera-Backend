@@ -602,6 +602,8 @@ class WaBot {
             await this.updateLog(item.logId, { status: 'sent', sentAt: new Date() })
             this.recordOut(item.to, item.payload, sent?.key.id)
           } catch (err) {
+            // Detail error kirim (stack = query WA mana yang ditolak, data = kode error WA) supaya bisa dilacak dari docker logs
+            console.error(`WA[${this.id}] send failed to ${item.to}:`, (err as Error)?.stack, JSON.stringify((err as { data?: unknown; output?: unknown })?.data ?? (err as { output?: unknown })?.output ?? null))
             // Putus di tengah kirim: biarkan di antrean, coba lagi saat tersambung (atau langsung ke backup)
             if (this.status !== 'connected' && !item.fallback) return
             if (item.fallback) {
