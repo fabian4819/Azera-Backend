@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express'
 import bcrypt from 'bcryptjs'
+import { randomBytes } from 'crypto'
 import { connectDB } from '../../db/connect'
 import { getDefaultTenant } from '../tenants/defaultTenant'
 import { requireAuth, requireRole, signPicToken, AuthRequest } from '../../middleware/auth'
@@ -252,6 +253,19 @@ picAdminRouter.put('/settings', async (req: AuthRequest, res: Response) => {
     await Tenant.updateOne({ _id: req.auth!.tenantId }, update)
     const tenant = await Tenant.findById(req.auth!.tenantId).select('settings.picGroupLink settings.managementGroupLink')
     res.json(groupLinks(tenant?.settings))
+  } catch {
+    res.status(500).json({ message: 'Server error' })
+  }
+})
+
+// PIC lupa password: admin buat password sementara (ditampilkan sekali ke admin, dikirim manual ke PIC)
+picAdminRouter.post('/:id/reset-password', async (req: AuthRequest, res: Response) => {
+  try {
+    await connectDB()
+    const password = randomBytes(6).toString('base64url').slice(0, 8)
+    const picUser = await PicUser.findOneAndUpdate({ _id: req.params.id, tenantId: req.auth!.tenantId }, { password: await bcrypt.hash(password, 10) })
+    if (!picUser) { res.status(404).json({ message: 'Akun tidak ditemukan' }); return }
+    res.json({ password })
   } catch {
     res.status(500).json({ message: 'Server error' })
   }

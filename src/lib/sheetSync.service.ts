@@ -74,7 +74,8 @@ function socialLinkFormula(social: { platform: SocialPlatform; username: string;
   if (!social || !social.username) return ''
   const handle = social.username.replace(/^@+/, '').trim()
   if (!handle) return ''
-  const url = social.profileUrl || `${PLATFORM_URL_PREFIX[social.platform]}${handle}`
+  // Huruf kecil semua: link dengan huruf besar sering gagal dibuka di HP
+  const url = (social.profileUrl || `${PLATFORM_URL_PREFIX[social.platform]}${handle}`).toLowerCase()
   const escape = (s: string) => s.replace(/"/g, "'")
   // Locale spreadsheet ini in_ID (Asia/Jakarta), Sheets parse formula pakai pemisah argumen
   // ";" di locale Indonesia, BUKAN "," seperti locale US (kalau pakai koma: #ERROR! "Error
@@ -304,7 +305,7 @@ export function campaignSheetRow(
     post?.parsedInsight?.shares ?? '',
     post ? fmtDateISO(post.postedAt || post.createdAt) : '',
     picName || '',
-    ...(campaign.customFields || []).map((f) => formatCustomAnswer(application.customAnswers?.[f.id])),
+    ...(campaign.customFields || []).map((f) => formatCustomAnswer(application.customAnswers?.[f.id] ?? (f.id === 'age_q' ? application.age : f.id === 'gender_q' && application.gender ? (application.gender === 'male' ? 'Male' : 'Female') : undefined))),
     application.handleBy || '',
     creator?.email || '',
     ...(campaign.progressColumns || []).map((c) => progressCell(c, application, submissions)),

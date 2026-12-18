@@ -118,7 +118,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     const {
       name, objective, deliverables, budget, timeline,
       criteria, type, eventDetails, picUserId, handleByUserId, fee, targetKpi,
-      feeNote, benefits, requirements, infoLink, customFields, applyFields, brandName, approvalFlow,
+      feeNote, feeOptions, benefits, requirements, infoLink, customFields, applyFields, brandName, approvalFlow,
     } = req.body
     let brandId = req.body.brandId
     const typedBrand = typeof brandName === 'string' ? brandName.trim() : ''
@@ -149,7 +149,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
       handleByUserId,
       fee: fee || {},
       targetKpi: targetKpi || {},
-      feeNote, benefits: benefits || [], requirements: requirements || [], infoLink,
+      feeNote, feeOptions, benefits: benefits || [], requirements: requirements || [], infoLink,
       customFields: withTalentConfirm(customFields),
       approvalFlow: APPROVAL_FLOWS.includes(approvalFlow) ? approvalFlow : 'two_step',
       ...(applyFields ? { applyFields: sanitizeApplyFields(applyFields) } : {}),
@@ -601,7 +601,7 @@ const EDITABLE_FIELDS = [
   'type', 'eventDetails', 'picUserId', 'handleByUserId', 'fee',
   'briefContent', 'waGroupLink', 'targetKpi', 'status', 'applyOpen',
   'customFields', 'applyFields', 'progressColumns', 'columnAccess',
-  'feeNote', 'benefits', 'requirements', 'infoLink', 'approvalFlow', 'columnLabels', 'columnOrder', 'waSenders',
+  'feeNote', 'feeOptions', 'benefits', 'requirements', 'infoLink', 'approvalFlow', 'columnLabels', 'columnOrder', 'waSenders',
   'clientHiddenColumns', 'clientColumns', 'applicantColumns',
 ] as const
 

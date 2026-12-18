@@ -150,6 +150,8 @@ export interface ICampaign extends Document {
   }
   /** Info listing untuk Broadcast Campaign (lihat client/src/lib/broadcast.ts) */
   feeNote?: string
+  /** Opsi fee tambahan di broadcast (fee teks bebas, fee PIC/MG per opsi) */
+  feeOptions?: { label?: string; fee?: string; picFee?: number; mgFee?: number }[]
   benefits: string[]
   requirements: string[]
   infoLink?: string
@@ -288,6 +290,7 @@ const CampaignSchema = new Schema<ICampaign>(
       discount: Number,
     },
     feeNote: String,
+    feeOptions: { type: [{ _id: false, label: String, fee: String, picFee: Number, mgFee: Number }], default: undefined },
     benefits: [String],
     requirements: [String],
     infoLink: String,

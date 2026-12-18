@@ -207,9 +207,11 @@ function applicantsTable(campaign: ICampaign, d: CampaignData, opts?: { onlyStag
   applications.sort((x, y) => score(y) - score(x) || +x.createdAt - +y.createdAt)
   const rows: Cell[][] = applications.map((a) => {
     const c = d.creatorByApp.get(String(a._id))
+    // age_q / gender_q = pertanyaan Usia/Gender hasil konversi field bawaan: jawaban lama ada di a.age / a.gender
     const ans = (id: string) => {
       const v = a.customAnswers?.[id]
-      return Array.isArray(v) ? v.join(', ') : v || ''
+      const old = id === 'age_q' ? a.age : id === 'gender_q' ? (a.gender === 'male' ? 'Male' : a.gender === 'female' ? 'Female' : '') : ''
+      return Array.isArray(v) ? v.join(', ') : v || old || ''
     }
     const row: Cell[] = [
       c?.name || '', c?.phone || '', c?.email || '',
@@ -220,9 +222,10 @@ function applicantsTable(campaign: ICampaign, d: CampaignData, opts?: { onlyStag
         const acc = c?.socials?.find((x) => x.platform === p)
         const snap = d.snapshotByKey.get(`${a._id}:${p}`)
         const username = acc?.username || snap?.username || ''
-        const link = snap?.profileUrl || (username ? `https://${PROFILE_PREFIX[p] ?? ''}${username.replace(/^@+/, '')}` : '')
+        // Huruf kecil semua: link dengan huruf besar sering gagal dibuka di HP
+        const link = (snap?.profileUrl || (username ? `https://${PROFILE_PREFIX[p] ?? ''}${username.replace(/^@+/, '')}` : '')).toLowerCase()
         // Followers: hasil scan ekstensi (lebih akurat) kalau ada, kalau belum isian creator saat daftar
-        return [username ? `@${username.replace(/^@+/, '')}` : '', link, snap?.followers ?? acc?.followers ?? '',
+        return [username ? `@${username.replace(/^@+/, '').toLowerCase()}` : '', link, snap?.followers ?? acc?.followers ?? '',
           ...(p === 'threads' && recentViews ? [a.threadsRecentViews ?? ''] : []),
           ...(avg ? [round2(avgViews(a, p)), round2(snap?.avgLikes), round2(snap?.avgComments)] : [])]
       }),
