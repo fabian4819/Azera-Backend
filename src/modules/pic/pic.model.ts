@@ -42,6 +42,8 @@ export interface IPicUser extends Document {
   paymentInfoRequestedAt?: Date
   /** Campaign yang fee PIC-nya sudah dibayar admin (toggle "Konfirmasi" di Rekap per PIC). */
   paidCampaignIds: Types.ObjectId[]
+  /** Lupa password: hash token link reset (dikirim WA + email), berlaku 1 jam */
+  passwordReset?: { tokenHash: string; expiresAt: Date }
   createdAt: Date
   updatedAt: Date
 }
@@ -61,6 +63,7 @@ const PicUserSchema = new Schema<IPicUser>(
     email: { type: String, required: true },
     phone: { type: String, required: true },
     password: { type: String, required: true },
+    passwordReset: { tokenHash: String, expiresAt: Date },
     campaignIds: [{ type: Schema.Types.ObjectId, ref: 'Campaign' }],
     paymentInfo: {
       methodName: String,

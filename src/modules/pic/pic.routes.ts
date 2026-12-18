@@ -1,6 +1,9 @@
 import { Router, Request, Response } from 'express'
 import bcrypt from 'bcryptjs'
-import { randomBytes } from 'crypto'
+import { createHash, randomBytes } from 'crypto'
+import { enqueueWaMessage } from '../../lib/baileys'
+import { getTemplate, renderTemplate } from '../whatsapp/template.service'
+import { sendEmail } from '../../lib/email'
 import { connectDB } from '../../db/connect'
 import { getDefaultTenant } from '../tenants/defaultTenant'
 import { requireAuth, requireRole, signPicToken, AuthRequest } from '../../middleware/auth'
@@ -64,6 +67,49 @@ picAuthRouter.post('/register', ktpUpload, async (req: Request, res: Response) =
     })
     const token = signPicToken(String(picUser._id), String(picUser.tenantId))
     res.status(201).json({ token, pic: { name: picUser.name, email: picUser.email, kind: picUser.kind } })
+  } catch {
+    res.status(500).json({ message: 'Server error' })
+  }
+})
+
+const sha256 = (t: string) => createHash('sha256').update(t).digest('hex')
+
+// Lupa password (PIC & management): link reset dikirim ke WA + email terdaftar. Jawaban selalu sama
+// supaya tidak bisa dipakai cek email mana yang terdaftar.
+picAuthRouter.post('/forgot-password', async (req: Request, res: Response) => {
+  try {
+    await connectDB()
+    const email = String(req.body.email ?? '').trim()
+    const tenant = await getDefaultTenant()
+    const picUser = email ? await PicUser.findOne({ tenantId: tenant._id, email }) : null
+    // Maks 1 link per 5 menit per akun
+    if (picUser && !(picUser.passwordReset?.expiresAt && +picUser.passwordReset.expiresAt - Date.now() > 55 * 60_000)) {
+      const token = randomBytes(32).toString('hex')
+      picUser.passwordReset = { tokenHash: sha256(token), expiresAt: new Date(Date.now() + 60 * 60_000) }
+      await picUser.save()
+      const link = `${env.clientOrigin}/reset-password?token=${token}`
+      const payload = renderTemplate(await getTemplate(String(tenant._id), 'pic_password_reset'), { nama: picUser.name, link })
+      await enqueueWaMessage({ tenantId: String(tenant._id), trigger: 'pic_password_reset', to: picUser.phone, payload }).catch((e) => console.error('reset WA', e))
+      void sendEmail(picUser.email, 'Reset password AzeraKOL', `<p>Halo ${picUser.name},</p><p>Klik link ini untuk bikin password baru (berlaku 1 jam):<br><a href="${link}">${link}</a></p><p>Kalau bukan kamu yang minta, abaikan email ini.</p>`).catch((e) => console.error('reset email', e))
+    }
+    res.json({ message: 'Kalau email terdaftar, link reset password dikirim ke WhatsApp & email akun itu.' })
+  } catch {
+    res.status(500).json({ message: 'Server error' })
+  }
+})
+
+picAuthRouter.post('/reset-password', async (req: Request, res: Response) => {
+  try {
+    await connectDB()
+    const token = String(req.body.token ?? '')
+    const password = String(req.body.password ?? '')
+    if (password.length < 6) { res.status(400).json({ message: 'Password minimal 6 karakter' }); return }
+    const picUser = token ? await PicUser.findOne({ 'passwordReset.tokenHash': sha256(token), 'passwordReset.expiresAt': { $gt: new Date() } }) : null
+    if (!picUser) { res.status(400).json({ message: 'Link reset sudah kedaluwarsa atau tidak valid. Minta link baru.' }); return }
+    picUser.password = await bcrypt.hash(password, 10)
+    picUser.passwordReset = undefined
+    await picUser.save()
+    res.json({ message: 'Password berhasil diganti. Silakan login.' })
   } catch {
     res.status(500).json({ message: 'Server error' })
   }
@@ -253,19 +299,6 @@ picAdminRouter.put('/settings', async (req: AuthRequest, res: Response) => {
     await Tenant.updateOne({ _id: req.auth!.tenantId }, update)
     const tenant = await Tenant.findById(req.auth!.tenantId).select('settings.picGroupLink settings.managementGroupLink')
     res.json(groupLinks(tenant?.settings))
-  } catch {
-    res.status(500).json({ message: 'Server error' })
-  }
-})
-
-// PIC lupa password: admin buat password sementara (ditampilkan sekali ke admin, dikirim manual ke PIC)
-picAdminRouter.post('/:id/reset-password', async (req: AuthRequest, res: Response) => {
-  try {
-    await connectDB()
-    const password = randomBytes(6).toString('base64url').slice(0, 8)
-    const picUser = await PicUser.findOneAndUpdate({ _id: req.params.id, tenantId: req.auth!.tenantId }, { password: await bcrypt.hash(password, 10) })
-    if (!picUser) { res.status(404).json({ message: 'Akun tidak ditemukan' }); return }
-    res.json({ password })
   } catch {
     res.status(500).json({ message: 'Server error' })
   }
