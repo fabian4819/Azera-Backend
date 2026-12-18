@@ -4,7 +4,7 @@
  * Jalankan: npx tsx server/src/modules/whatsapp/tagBot.selfcheck.ts
  */
 import assert from 'node:assert/strict'
-import type { proto } from '@whiskeysockets/baileys'
+import type { WAMessage, proto } from '@whiskeysockets/baileys'
 import { extractPhoneTokens, normalizePhone, handleTagCommand, learnParticipant, TagBotIO } from './tagBot.service'
 
 assert.equal(normalizePhone('0822-3201-8289'), '6282232018289')
@@ -18,16 +18,16 @@ const io = {
     groupMetadata: async () => ({
       participants: [
         { id: '6282232018289@s.whatsapp.net' },
-        { id: '111@lid', jid: '6285161885170@s.whatsapp.net' },
+        { id: '111@lid', phoneNumber: '6285161885170@s.whatsapp.net' },
         { id: '222@lid' }, // nomor tidak ada di metadata, dipelajari dari participantPn pesan
       ],
     }),
   },
   send: async (_jid: string, text: string, mentions?: string[]) => { sent.push({ text, mentions }) },
 } as unknown as TagBotIO
-const msg = (text: string) => ({ key: { remoteJid: 'g@g.us' }, message: { conversation: text } }) as proto.IWebMessageInfo
+const msg = (text: string) => ({ key: { remoteJid: 'g@g.us' }, message: { conversation: text } }) as WAMessage
 
-learnParticipant({ participant: '222@lid', participantPn: '6287800073210@s.whatsapp.net' } as proto.IMessageKey)
+learnParticipant({ participant: '222@lid', participantAlt: '6287800073210@s.whatsapp.net' } as proto.IMessageKey)
 
 void (async () => {
   const tag = '!tag 082232018289 085161885170\n087800073210 meeting jam 3\n081111111111'

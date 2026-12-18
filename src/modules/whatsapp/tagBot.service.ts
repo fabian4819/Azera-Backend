@@ -1,4 +1,4 @@
-import type { WASocket, proto, GroupParticipant } from '@whiskeysockets/baileys'
+import type { WASocket, proto, GroupParticipant, WAMessage } from '@whiskeysockets/baileys'
 import TagBotGroup, { ITagBotGroup } from './tagBotGroup.model'
 import TagBotAssignment from './tagBotAssignment.model'
 
@@ -20,12 +20,12 @@ export interface TagBotIO {
 }
 
 // Nomor (62xxx) → jid peserta. Peserta @lid tidak selalu membawa nomor di groupMetadata, nomornya
-// dipelajari dari key.participantPn tiap pesan grup.
+// dipelajari dari key.participantAlt (Baileys 7; dulu participantPn) tiap pesan grup.
 // ponytail: Map in-memory tanpa batas & hilang saat restart, cukup untuk skala grup campaign.
 const phoneToJid = new Map<string, string>()
 
-export function learnParticipant(key: proto.IMessageKey & { participantPn?: string | null }) {
-  const pn = key.participantPn?.split('@')[0]
+export function learnParticipant(key: proto.IMessageKey & { participantPn?: string | null; participantAlt?: string }) {
+  const pn = [key.participantAlt, key.participantPn].find((j) => j?.endsWith('@s.whatsapp.net'))?.split('@')[0]
   if (pn && key.participant) phoneToJid.set(normalizePhone(pn), key.participant)
 }
 
@@ -47,7 +47,7 @@ export function extractPhoneTokens(text: string): string[] {
 
 function participantPhone(p: GroupParticipant): string | undefined {
   if (p.id.endsWith('@s.whatsapp.net')) return p.id.split('@')[0]
-  if (p.jid?.endsWith('@s.whatsapp.net')) return p.jid.split('@')[0]
+  if (p.phoneNumber?.endsWith('@s.whatsapp.net')) return p.phoneNumber.split('@')[0]
   return undefined
 }
 
@@ -57,7 +57,7 @@ export async function isTagBotFor(jid: string, botId: string): Promise<boolean> 
 }
 
 /** Jalankan command tag di grup, diam kalau teks bukan command */
-export async function handleTagCommand(io: TagBotIO, msg: proto.IWebMessageInfo, text: string): Promise<void> {
+export async function handleTagCommand(io: TagBotIO, msg: WAMessage, text: string): Promise<void> {
   const jid = msg.key.remoteJid!
   const cmd = text.trim()
   try {

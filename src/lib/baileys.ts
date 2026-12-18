@@ -6,6 +6,7 @@ import makeWASocket, {
   proto,
   CacheStore,
   jidNormalizedUser,
+  type WAMessage,
   fetchLatestWaWebVersion,
 } from '@whiskeysockets/baileys'
 import pino from 'pino'
@@ -357,8 +358,8 @@ class WaBot {
         for (const c of contacts) {
           const name = c.name || c.notify
           if (c.id && name) contactNames[c.id] = name
-          // c.id sering @lid, nomor asli ada di c.jid. Petakan dua-duanya supaya cocok dgn remoteJid pesan.
-          const pn = digitsOf(c.jid?.split('@')[0])
+          // c.id sering @lid, nomor asli ada di c.phoneNumber. Petakan dua-duanya supaya cocok dgn remoteJid pesan.
+          const pn = digitsOf(c.phoneNumber?.split('@')[0])
           if (pn) {
             if (c.id) contactPhones[c.id] = pn
             if (c.lid) contactPhones[c.lid] = pn
@@ -418,7 +419,7 @@ class WaBot {
     this.connectedNumber = null
   }
 
-  private handleDevInvoiceMessages(messages: proto.IWebMessageInfo[]) {
+  private handleDevInvoiceMessages(messages: WAMessage[]) {
     for (const msg of messages) {
       const jid = msg.key.remoteJid
       if (!jid?.endsWith('@g.us') || (msg.key.id && this.sentMessageIds.delete(msg.key.id))) continue
@@ -456,14 +457,14 @@ class WaBot {
   }
 
   /** Command tag cuma dijalankan nomor yang dipilih untuk grup itu; `!autoleave` tetap milik bot community (auto-leave) */
-  private maybeTag(msg: proto.IWebMessageInfo, text: string) {
+  private maybeTag(msg: WAMessage, text: string) {
     const jid = msg.key.remoteJid!
     isTagBotFor(jid, this.id)
       .then((mine) => { if (mine || (this.id === TAG_BOT && /^!autoleave\b/.test(text.trim()))) return handleTagCommand(this.tagIO(), msg, text) })
       .catch((err) => console.error(`WA[${this.id}] tag check error:`, err))
   }
 
-  private handleTagMessages(messages: proto.IWebMessageInfo[]) {
+  private handleTagMessages(messages: WAMessage[]) {
     for (const msg of messages) {
       const jid = msg.key.remoteJid
       if (!jid?.endsWith('@g.us')) continue
@@ -492,7 +493,7 @@ class WaBot {
   }
 
   /** `/invoice` di grup Invoice Maker → simpan Document invoice di web, balas PDF + link preview (quote pesan asal, seperti bot-cashflow) */
-  private async replyInvoice(jid: string, text: string, quoted: proto.IWebMessageInfo): Promise<void> {
+  private async replyInvoice(jid: string, text: string, quoted: WAMessage): Promise<void> {
     let reply: Awaited<ReturnType<typeof handleInvoiceCommand>>
     try {
       reply = await handleInvoiceCommand(text, participantPhoneFromKey(quoted.key) || jid)
@@ -559,7 +560,7 @@ class WaBot {
     if (!jid.endsWith('@g.us') || !this.sock?.user) return undefined
     const { participants } = await this.sock.groupMetadata(jid)
     const me = [this.sock.user.id, this.sock.user.lid].filter(Boolean).map((j) => jidNormalizedUser(j!))
-    const isAdmin = participants.some((p) => p.admin && [p.id, p.jid, p.lid].some((j) => j && me.includes(jidNormalizedUser(j))))
+    const isAdmin = participants.some((p) => p.admin && [p.id, p.phoneNumber, p.lid].some((j) => j && me.includes(jidNormalizedUser(j))))
     return isAdmin ? participants.map((p) => p.id) : undefined
   }
 
@@ -705,20 +706,22 @@ function digitsOf(s?: string | null): string | undefined {
 }
 
 // WhatsApp generasi baru pakai remoteJid @lid (ID anonim, bukan nomor). Nomor asli lawan bicara
-// ada di key.senderPn. Kalau remoteJid sendiri sudah @s.whatsapp.net, itu langsung nomornya.
-function phoneFromKey(remoteJid: string, key: proto.IMessageKey & { senderPn?: string | null }): string | undefined {
+// ada di key.remoteJidAlt (Baileys 7; dulu senderPn). Kalau remoteJid sendiri sudah @s.whatsapp.net, itu langsung nomornya.
+function phoneFromKey(remoteJid: string, key: proto.IMessageKey & { senderPn?: string | null; remoteJidAlt?: string }): string | undefined {
   if (remoteJid.endsWith('@s.whatsapp.net')) return digitsOf(remoteJid.split('@')[0])
-  return digitsOf(key.senderPn?.split('@')[0])
+  const alt = [key.remoteJidAlt, key.senderPn].find((j) => j?.endsWith('@s.whatsapp.net'))
+  return digitsOf(alt?.split('@')[0])
 }
 
 // Sama seperti phoneFromKey, tapi untuk PENGIRIM DI DALAM GRUP, remoteJid pesan grup adalah jid
 // grupnya sendiri, bukan pengirim, jadi identitas pengirim harus dari key.participant (bisa juga @lid)
-// + key.participantPn sebagai nomor aslinya.
-function participantPhoneFromKey(key: proto.IMessageKey & { participantPn?: string | null }): string | undefined {
+// + key.participantAlt (Baileys 7; dulu participantPn) sebagai nomor aslinya.
+function participantPhoneFromKey(key: proto.IMessageKey & { participantPn?: string | null; participantAlt?: string }): string | undefined {
   const participant = key.participant
   if (!participant) return undefined
   if (participant.endsWith('@s.whatsapp.net')) return digitsOf(participant.split('@')[0])
-  return digitsOf(key.participantPn?.split('@')[0])
+  const alt = [key.participantAlt, key.participantPn].find((j) => j?.endsWith('@s.whatsapp.net'))
+  return digitsOf(alt?.split('@')[0])
 }
 
 // `to` bisa berupa nomor HP biasa (dikirim 1:1) ATAU JID grup WhatsApp (mis. "12036301234567890@g.us")
