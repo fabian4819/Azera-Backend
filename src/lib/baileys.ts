@@ -604,19 +604,6 @@ class WaBot {
           } catch (err) {
             // Detail error kirim (stack = query WA mana yang ditolak, data = kode error WA) supaya bisa dilacak dari docker logs
             console.error(`WA[${this.id}] send failed to ${item.to}:`, (err as Error)?.stack, JSON.stringify((err as { data?: unknown; output?: unknown })?.data ?? (err as { output?: unknown })?.output ?? null))
-            // ponytail: diagnosa sementara bad-request 1:1 (perangkat mana yang kuncinya ditolak), hapus setelah ketemu
-            try {
-              const sock = this.sock as unknown as { getUSyncDevices?: (j: string[], c: boolean, i: boolean) => Promise<unknown>; user?: { id: string } }
-              const s2 = sock as typeof sock & { assertSessions?: (j: string[], force: boolean) => Promise<boolean> }
-              if (sock?.getUSyncDevices && sock.user) {
-                const devs = await sock.getUSyncDevices([sock.user.id, toJid(item.to)], false, true) as { user: string; device?: number }[]
-                const me = sock.user.id.split(':')[0]
-                const jids = [`${toJid(item.to).split('@')[0]}@s.whatsapp.net`, `${me}@s.whatsapp.net`, ...devs.map((d) => `${d.user}:${d.device}@s.whatsapp.net`)]
-                for (const j of jids) {
-                  try { await s2.assertSessions?.([j], true); console.error(`WA[${this.id}] key ok ${j}`) } catch (e) { console.error(`WA[${this.id}] key FAIL ${j} ${(e as Error).message}`) }
-                }
-              }
-            } catch (e) { console.error(`WA[${this.id}] devices lookup failed`, (e as Error).message) }
             // Putus di tengah kirim: biarkan di antrean, coba lagi saat tersambung (atau langsung ke backup)
             if (this.status !== 'connected' && !item.fallback) return
             if (item.fallback) {

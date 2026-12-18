@@ -124,6 +124,10 @@ app.use('/api/admin/extension', extensionAdminRouter)
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }))
 
+// Error async yang lolos (mis. Baileys retry-request ke server WA ditolak "bad-request") jangan sampai
+// mematikan seluruh API: dulu ini bikin crash-loop tiap pesan WA yang sama dikirim ulang setelah restart.
+process.on('unhandledRejection', (err) => console.error('unhandledRejection:', (err as Error)?.stack ?? err))
+
 app.listen(env.port, () => console.log(`Server running on port ${env.port}`))
 
 // Resume sesi Baileys tersimpan (kalau ada) saat server start untuk kedua bot (partnership + creator);
