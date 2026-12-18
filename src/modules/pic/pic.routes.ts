@@ -1,7 +1,8 @@
 import { Router, Request, Response } from 'express'
 import bcrypt from 'bcryptjs'
 import { createHash, randomBytes } from 'crypto'
-import { enqueueWaMessage } from '../../lib/baileys'
+import { enqueueWaMessage, isBotConnected } from '../../lib/baileys'
+import { sendEmail } from '../../lib/email'
 import { getTemplate, renderTemplate } from '../whatsapp/template.service'
 import { connectDB } from '../../db/connect'
 import { getDefaultTenant } from '../tenants/defaultTenant'
@@ -74,24 +75,31 @@ picAuthRouter.post('/register', ktpUpload, async (req: Request, res: Response) =
 const sha256 = (t: string) => createHash('sha256').update(t).digest('hex')
 
 // Lupa password (PIC & management): isi nomor WA akun, link reset dikirim ke WA itu lewat bot Partnership
-// (audience template 'client'). Jawaban selalu sama supaya tidak bisa dipakai cek nomor mana yang terdaftar.
+// (audience template 'client'). Bot Partnership tidak tersambung = isi email, link lewat email.
+// Jawaban selalu sama supaya tidak bisa dipakai cek nomor/email mana yang terdaftar.
+picAuthRouter.get('/forgot-password/channel', (_req: Request, res: Response) => {
+  res.json({ channel: isBotConnected('partnership') ? 'wa' : 'email' })
+})
 const normPhone = (p?: string) => String(p ?? '').replace(/\D/g, '').replace(/^0/, '62')
 picAuthRouter.post('/forgot-password', async (req: Request, res: Response) => {
   try {
     await connectDB()
     const phone = normPhone(req.body.phone)
+    const email = String(req.body.email ?? '').trim()
     const tenant = await getDefaultTenant()
     // ponytail: scan semua akun PIC tenant (format nomor tersimpan beda-beda); index phone ternormalisasi kalau akun ribuan
-    const picUser = phone.length >= 9 ? (await PicUser.find({ tenantId: tenant._id }).select('name phone passwordReset')).find((p) => normPhone(p.phone) === phone) : undefined
+    const picUser = phone.length >= 9 ? (await PicUser.find({ tenantId: tenant._id }).select('name phone email passwordReset')).find((p) => normPhone(p.phone) === phone)
+      : email ? await PicUser.findOne({ tenantId: tenant._id, email }).select('name phone email passwordReset') : null
     // Maks 1 link per 5 menit per akun
     if (picUser && !(picUser.passwordReset?.expiresAt && +picUser.passwordReset.expiresAt - Date.now() > 55 * 60_000)) {
       const token = randomBytes(32).toString('hex')
       await PicUser.updateOne({ _id: picUser._id }, { passwordReset: { tokenHash: sha256(token), expiresAt: new Date(Date.now() + 60 * 60_000) } })
       const link = `${env.clientOrigin}/reset-password?token=${token}`
       const payload = renderTemplate(await getTemplate(String(tenant._id), 'pic_password_reset'), { nama: picUser.name, link })
-      await enqueueWaMessage({ tenantId: String(tenant._id), trigger: 'pic_password_reset', to: picUser.phone, payload }).catch((e) => console.error('reset WA', e))
+      if (phone.length >= 9) await enqueueWaMessage({ tenantId: String(tenant._id), trigger: 'pic_password_reset', to: picUser.phone, payload }).catch((e) => console.error('reset WA', e))
+      else void sendEmail(picUser.email, 'Reset password AzeraKOL', payload.replace(/\n/g, '<br>').replace(link, `<a href="${link}">${link}</a>`)).catch((e) => console.error('reset email', e))
     }
-    res.json({ message: 'Kalau nomor terdaftar, link reset password dikirim ke WhatsApp itu dari Azera Partnership.' })
+    res.json({ message: phone.length >= 9 ? 'Kalau nomor terdaftar, link reset password dikirim ke WhatsApp itu dari Azera Partnership.' : 'Kalau email terdaftar, link reset password dikirim ke email itu.' })
   } catch {
     res.status(500).json({ message: 'Server error' })
   }
