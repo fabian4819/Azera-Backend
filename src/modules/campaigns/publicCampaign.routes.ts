@@ -69,6 +69,24 @@ router.get('/:id/dashboard', async (req: Request, res: Response) => {
 })
 
 /** Dashboard client: kolom sama dengan dashboard creator, yang bisa diubah cuma status draft & posting (+ catatan revisi). */
+/** Preview link WA/Telegram dsb: nginx mengarahkan bot (bukan browser) dari /client-dashboard/:id &
+ * /campaign-dashboard/:id ke sini, supaya judul preview = nama campaign (seperti "Nama | Client" di Google Sheets). */
+router.get('/:id/og', async (req: Request, res: Response) => {
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
+  const role = req.query.role === 'campaign' ? 'pic' : 'client'
+  let title = 'AzeraKOL | Jasa KOL Management & Influencer Marketing Indonesia'
+  try {
+    await connectDB()
+    const found = await loadBoardCampaign(req.params.id, req.query.code, role)
+    if (found) title = `${found.campaign.name} | ${role === 'pic' ? 'PIC' : 'Client'}`
+  } catch { /* judul default */ }
+  const t = esc(title)
+  res.type('html').send(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${t}</title>
+<meta property="og:title" content="${t}"><meta property="og:site_name" content="AzeraKOL">
+<meta property="og:description" content="Dashboard campaign AzeraKOL"><meta property="og:image" content="https://azerakol.id/logo.png">
+<meta name="robots" content="noindex"></head><body></body></html>`)
+})
+
 router.get('/:id/client', async (req: Request, res: Response) => {
   try {
     await connectDB()

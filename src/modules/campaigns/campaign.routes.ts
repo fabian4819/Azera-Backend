@@ -277,6 +277,19 @@ router.post('/:id/duplicate', async (req: AuthRequest, res: Response) => {
       accessCode: generateAccessCode(),
     })
     await PicUser.updateMany({ tenantId, campaignIds: src._id }, { $addToSet: { campaignIds: campaign._id } })
+    // ?withApplicants=1: pendaftar ikut disalin (jawaban, catatan admin, PIC), keputusan & progress mulai dari nol
+    if (req.query.withApplicants === '1') {
+      const apps = await Application.find({ tenantId, campaignId: src._id }).lean()
+      if (apps.length) {
+        await Application.insertMany(apps.map((a) => ({
+          tenantId, campaignId: campaign._id, creatorId: a.creatorId, answers: a.answers,
+          curationResult: a.curationResult, curationReason: a.curationReason, customAnswers: a.customAnswers,
+          picUserId: a.picUserId, handleBy: a.handleBy, account: a.account, accountKey: a.accountKey,
+          threadsRecentViews: a.threadsRecentViews, age: a.age, gender: a.gender, adminFields: a.adminFields,
+          manualAvgViews: a.manualAvgViews, cellOverrides: a.cellOverrides,
+        })))
+      }
+    }
     scheduleWorkbookSync(tenantId, campaign._id)
     res.status(201).json(hideBudgetIfAdmin(req, campaign.toJSON()))
   } catch (err) {
