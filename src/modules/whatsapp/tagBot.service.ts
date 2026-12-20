@@ -5,7 +5,7 @@ import TagBotAssignment from './tagBotAssignment.model'
 /**
  * Bot tag grup (port dari repo bot-tag-whatsapp yang dulu jalan sendiri di fabian-vps), sekarang
  * menumpang di bot `creator` (WA community). Command: !tagall/!everyone, !tag <nomor...>, !autoleave, !info.
- * Bot keluar otomatis dari grup 30 hari setelah masuk, kecuali grup yang di-exclude.
+ * Auto-leave 30 hari sudah dimatikan; grup tetap dicatat (TagBotGroup) untuk info `!autoleave`.
  */
 
 const AUTO_LEAVE_DAYS = 30
@@ -124,7 +124,7 @@ async function autoLeaveInfo(io: TagBotIO, jid: string, cmd: string, fromMe: boo
   if (!g) return io.send(jid, 'Belum ada data auto-leave untuk grup ini.')
   const fmt = (d: Date) => new Date(d).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' })
   await io.send(jid, `*Auto Leave Grup*\n\nNama: ${g.subject || '-'}\nTanggal masuk: ${fmt(g.joinedAt)}\n` +
-    (g.excluded ? 'Keluar otomatis: tidak (grup dikecualikan)' : `Keluar otomatis: ${fmt(g.leaveAfterAt)}`))
+    'Keluar otomatis: tidak (auto-leave dimatikan)')
 }
 
 const leaveAfter = (joinedAt: Date) => new Date(joinedAt.getTime() + AUTO_LEAVE_DAYS * DAY_MS)
@@ -173,24 +173,7 @@ async function doSync(io: TagBotIO) {
     const doc = await TagBotGroup.findOneAndUpdate({ groupId: rec.groupId }, { status: 'left', leftAt: now }, { new: true })
     if (doc && !doc.excluded) sheetEvent('group_left', doc)
   }
-
-  const expired = await TagBotGroup.find({ status: 'active', excluded: false, leaveAfterAt: { $lte: now } })
-  for (const rec of expired) {
-    try {
-      await io.send(rec.groupId, `Bot otomatis keluar karena sudah ${AUTO_LEAVE_DAYS} hari berada di grup ini.`)
-      await io.sock.groupLeave(rec.groupId)
-      rec.status = 'left'
-      rec.leftAt = new Date()
-      rec.lastError = undefined
-      await rec.save()
-      console.log(`tagBot: auto leave "${rec.subject}"`)
-      sheetEvent('group_left', rec)
-    } catch (err) {
-      rec.lastError = (err as Error).message
-      await rec.save()
-      console.error(`tagBot: gagal auto leave ${rec.groupId}:`, err)
-    }
-  }
+  // Auto-leave 30 hari dimatikan (Des 2026): bot community dipakai juga di grup tim, jangan pernah keluar sendiri
 }
 
 /** Catat ke sheet "All Track" lewat Apps Script (google-apps-script-all-track.js di repo bot lama). Best-effort. */
