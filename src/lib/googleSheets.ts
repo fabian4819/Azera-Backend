@@ -423,6 +423,9 @@ export function columnLetter(n: number): string {
   return s
 }
 
+/** Font semua tab yang ditulis platform, sama dengan tabel di platform (Lexend 9) */
+const SHEET_FONT = { fontFamily: 'Lexend', fontSize: 9 }
+
 export async function writeWorkbookTabs(spreadsheetId: string, tabs: WorkbookTab[]): Promise<void> {
   const sheets = getSheetsClient()
   if (!sheets) return
@@ -571,7 +574,7 @@ export async function writeWorkbookTabs(spreadsheetId: string, tabs: WorkbookTab
       // Reset sisa sync sebelumnya (border, dropdown di posisi baris lama); merge sudah dilepas sebelum tulis nilai
       { repeatCell: {
         range: all,
-        cell: { userEnteredFormat: { verticalAlignment: 'MIDDLE', wrapStrategy: 'WRAP', textFormat: { fontSize: 11 }, padding: { top: 6, bottom: 6, left: 8, right: 8 } } },
+        cell: { userEnteredFormat: { verticalAlignment: 'MIDDLE', wrapStrategy: 'WRAP', textFormat: SHEET_FONT, padding: { top: 6, bottom: 6, left: 8, right: 8 } } },
         fields: 'userEnteredFormat',
       } },
       ...widths.map((pixelSize, c) => ({ updateDimensionProperties: {
@@ -584,7 +587,7 @@ export async function writeWorkbookTabs(spreadsheetId: string, tabs: WorkbookTab
       { setDataValidation: { range: all } },
       { repeatCell: {
         range: rowRange(0, 1),
-        cell: { userEnteredFormat: { backgroundColor: { red: 0.24, green: 0.45, blue: 0.36 }, textFormat: { bold: true, foregroundColor: { red: 1, green: 1, blue: 1 } }, verticalAlignment: 'MIDDLE' } },
+        cell: { userEnteredFormat: { backgroundColor: { red: 0.24, green: 0.45, blue: 0.36 }, textFormat: { ...SHEET_FONT, bold: true, foregroundColor: { red: 1, green: 1, blue: 1 } }, verticalAlignment: 'MIDDLE' } },
         fields: 'userEnteredFormat(backgroundColor,textFormat,verticalAlignment)',
       } },
       { updateSheetProperties: { properties: { sheetId, gridProperties: { frozenRowCount: 1 } }, fields: 'gridProperties.frozenRowCount' } },
