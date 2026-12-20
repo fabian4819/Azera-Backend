@@ -35,6 +35,16 @@ function layout(body: string): string {
 
 const P = 'margin: 0 0 16px; font-size: 0.95rem; color: #464652; line-height: 1.7;'
 
+/** Isi template pesan (format WA: *tebal*, baris baru, link) jadi email bermerek. Dipakai notifikasi creator
+ * yang dulu lewat WA (reminder, brief, pembayaran), supaya wording tetap bisa diedit di Template Pesan. */
+export function textEmail(subject: string, text: string): { subject: string; html: string } {
+  const body = escape(text)
+    .replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>')
+    .replace(/https?:\/\/[^\s<"]+/g, (u) => `<a href="${u}" style="color: #6728e4;">${u}</a>`)
+    .replace(/\n/g, '<br>')
+  return { subject, html: layout(`<p style="${P}">${body}</p>`) }
+}
+
 /** AD-49 follow-up: konfirmasi ke email creator setelah submit form /kol/register. */
 export function creatorRegistrationEmail(name: string): { subject: string; html: string } {
   return {
@@ -47,12 +57,13 @@ export function creatorRegistrationEmail(name: string): { subject: string; html:
 }
 
 /** Creator diterima di campaign, berisi magic link portal (tabel progress campaign). */
-export function creatorAcceptedEmail(name: string, campaign: string, portalLink: string, groupLink?: string): { subject: string; html: string } {
+export function creatorAcceptedEmail(name: string, campaign: string, portalLink: string, groupLink?: string, accounts: string[] = []): { subject: string; html: string } {
   return {
     subject: `Selamat, kamu diterima di campaign ${campaign} | AzeraKOL`,
     html: layout(`
         <h1 style="margin: 0 0 12px; font-size: 1.25rem; color: #191c20;">Selamat, ${escape(name)}! 🎉</h1>
         <p style="${P}">Kamu diterima untuk campaign <strong>${escape(campaign)}</strong>.</p>
+        ${accounts.length ? `<p style="${P}">Akun yang lolos:<br>${accounts.map(escape).join('<br>')}</p>` : ''}
         <p style="${P}">Update progress campaign kamu (link draft, link posting, insight) langsung di tabel lewat tombol di bawah. Simpan link ini ya, jangan dibagikan ke orang lain.</p>
         <p style="margin: 0 0 20px;"><a href="${escape(portalLink)}" style="display: inline-block; background: #6728e4; color: white; text-decoration: none; font-weight: 700; padding: 12px 22px; border-radius: 999px;">Buka Dashboard Campaign</a></p>
         ${groupLink ? `<p style="${P}">Gabung grup WA campaign: <a href="${escape(groupLink)}" style="color: #6728e4;">${escape(groupLink)}</a></p>` : ''}`),

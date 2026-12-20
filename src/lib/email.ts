@@ -11,7 +11,7 @@ const resend = env.resend.apiKey ? new Resend(env.resend.apiKey) : null
  * Best-effort, dipanggil fire-and-forget dari route (jangan di-await secara blocking di response
  * utama), supaya kegagalan kirim email tidak menggagalkan alur pendaftaran/aksi utama.
  */
-export async function sendEmail(to: string, subject: string, html: string): Promise<void> {
+export async function sendEmail(to: string, subject: string, html: string, cc?: string[]): Promise<void> {
   if (!resend) {
     console.error('Email not configured: RESEND_API_KEY kosong, skip kirim ke', to)
     return
@@ -19,6 +19,7 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
   const { error } = await resend.emails.send({
     from: env.resend.fromEmail,
     to,
+    ...(cc?.length ? { cc } : {}),
     subject,
     html,
   })

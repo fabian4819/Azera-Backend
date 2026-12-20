@@ -10,7 +10,9 @@ import Creator from '../creators/creator.model'
 import Campaign from '../campaigns/campaign.model'
 import PicUser from '../pic/pic.model'
 import Submission from '../submissions/submission.model'
-import { enqueueWaMessage, parseSender } from '../../lib/baileys'
+import { parseSender } from '../../lib/baileys'
+import { emailCreatorAndTeam } from './creatorNotify.service'
+import { textEmail } from '../../lib/emailTemplates'
 import { getTemplate, renderTemplate } from '../whatsapp/template.service'
 import { WaTrigger } from '../whatsapp/waTemplate.model'
 import { ensurePortalToken, portalUrl } from '../campaigns/progress.service'
@@ -146,7 +148,7 @@ router.patch('/:id/pic', async (req: AuthRequest, res: Response) => {
 
 const REMINDER_TRIGGERS: WaTrigger[] = ['reminder_draft', 'reminder_upload', 'reminder_revision', 'reminder_insight', 'reminder_payment_creator']
 
-// AD-30: kirim reminder manual ke creator (belum ada scheduler/deadline tracking, jadi admin yang trigger)
+// AD-30: kirim reminder manual ke creator lewat email (+ CC PIC & Handle by), wording dari Template Pesan
 router.post('/:id/remind', async (req: AuthRequest, res: Response) => {
   try {
     const { trigger } = req.body as { trigger?: WaTrigger }
@@ -155,17 +157,19 @@ router.post('/:id/remind', async (req: AuthRequest, res: Response) => {
       return
     }
     await connectDB()
-    const application = await Application.findOne({ _id: req.params.id, tenantId: req.auth!.tenantId }).populate('creatorId', 'name phone')
+    const application = await Application.findOne({ _id: req.params.id, tenantId: req.auth!.tenantId }).populate('creatorId', 'name email')
     if (!application) { res.status(404).json({ message: 'Not found' }); return }
-    const creator = application.creatorId as unknown as { name: string; phone: string } | null
+    const creator = application.creatorId as unknown as { name: string; email?: string } | null
     const campaign = await Campaign.findOne({ _id: application.campaignId, tenantId: req.auth!.tenantId })
-    if (!creator?.phone || !campaign) { res.status(400).json({ message: 'Creator atau campaign tidak lengkap' }); return }
+    if (!creator || !campaign) { res.status(400).json({ message: 'Creator atau campaign tidak lengkap' }); return }
 
     const template = await getTemplate(req.auth!.tenantId, trigger)
     const portalLink = application.status === 'accepted' ? portalUrl(await ensurePortalToken(application)) : undefined
     const payload = renderTemplate(template, { nama: creator.name, campaign: campaign.name, portal_link: portalLink })
-    const log = await enqueueWaMessage({ tenantId: req.auth!.tenantId, trigger, to: creator.phone, payload, campaignId: String(campaign._id) })
-    res.status(201).json(log)
+    // WA ke creator dimatikan (pembatasan WhatsApp): email ke creator, CC PIC & Handle by
+    const sent = await emailCreatorAndTeam(creator.email, [application], textEmail(`Reminder campaign ${campaign.name} | AzeraKOL`, payload))
+    if (!sent) { res.status(400).json({ message: 'Creator, PIC & Handle by belum punya email' }); return }
+    res.status(201).json({ channel: 'email' })
   } catch (err) {
     res.status(500).json({ message: 'Gagal mengirim reminder', error: (err as Error).message })
   }

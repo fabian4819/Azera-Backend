@@ -40,6 +40,8 @@ import { matchClientRows } from './clientSheetMatch'
 import { deleteCampaigns } from './campaignDelete.service'
 import { onCampaignChange, emitCampaignChange } from '../../lib/campaignEvents'
 import { sendAcceptedNotifications } from '../applications/acceptedNotify.service'
+import { emailCreatorAndTeam } from '../applications/creatorNotify.service'
+import { textEmail } from '../../lib/emailTemplates'
 import { isCreatorEditableBase, syncApplicationToSheet, campaignSheetColumns, BASE_SUBMISSION_COLUMNS } from '../../lib/sheetSync.service'
 import { assertNotLocked, logCellEdit } from '../sheetConfig/sheetActivity'
 import { runSmartCuration } from '../applications/curation.service'
@@ -792,7 +794,7 @@ router.post('/:id/brief/upload', uploadAsset.single('file'), async (req: AuthReq
   }
 })
 
-// AD-30: kirim brief campaign ke semua creator yang sudah diterima (trigger #3, terpisah dari notifikasi diterima)
+// AD-30: kirim brief campaign ke semua creator yang sudah diterima lewat email (+ CC PIC & Handle by)
 router.post('/:id/send-brief', async (req: AuthRequest, res: Response) => {
   try {
     await connectDB()
@@ -805,14 +807,14 @@ router.post('/:id/send-brief', async (req: AuthRequest, res: Response) => {
     let sent = 0
     const briefed = new Set<string>() // campaign buzzer: beberapa baris per creator, brief cukup sekali per orang
     for (const app of applications) {
-      const creator = app.creatorId as unknown as { _id: unknown; name: string; phone: string } | null
-      if (!creator?.phone || briefed.has(String(creator._id))) continue
+      const creator = app.creatorId as unknown as { _id: unknown; name: string; email?: string } | null
+      if (!creator || briefed.has(String(creator._id))) continue
       briefed.add(String(creator._id))
       const payload = renderTemplate(template, {
         nama: creator.name, campaign: campaign.name, brief: campaign.briefContent, portal_link: portalUrl(await ensurePortalToken(app)),
       })
-      await enqueueWaMessage({ tenantId: req.auth!.tenantId, trigger: 'brief_campaign', to: creator.phone, payload, campaignId: String(campaign._id) })
-      sent++
+      // WA ke creator dimatikan (pembatasan WhatsApp): email ke creator, CC PIC & Handle by
+      if (await emailCreatorAndTeam(creator.email, [app], textEmail(`Brief campaign ${campaign.name} | AzeraKOL`, payload))) sent++
     }
 
     res.json({ sent })

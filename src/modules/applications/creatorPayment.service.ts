@@ -4,12 +4,14 @@ import Campaign from '../campaigns/campaign.model'
 import Creator from '../creators/creator.model'
 import { enqueueWaMessage, type WaBotKey } from '../../lib/baileys'
 import { getTemplate, renderTemplate } from '../whatsapp/template.service'
+import { emailCreatorAndTeam } from './creatorNotify.service'
+import { textEmail } from '../../lib/emailTemplates'
 import { isFullyApproved, syncApplicationToSheet } from '../../lib/sheetSync.service'
 
 type Id = string | Types.ObjectId
 
 /**
- * Ubah status bayar creator. Yang berubah unpaid → paid dapat WA payment_completed (AD-30).
+ * Ubah status bayar creator. Yang berubah unpaid → paid dapat email payment_completed (+ CC PIC & Handle by).
  * Dipakai toggle per creator (Recap Payment / CampaignDetail) dan cascade saat PIC ditandai Lunas.
  */
 export async function setCreatorPaymentStatus(tenantId: Id, applications: IApplication[], status: 'unpaid' | 'paid', sender?: WaBotKey) {
@@ -22,17 +24,18 @@ export async function setCreatorPaymentStatus(tenantId: Id, applications: IAppli
     const campaignIds = [...new Set(changed.map((a) => String(a.campaignId)))]
     const [campaigns, creators] = await Promise.all([
       Campaign.find({ tenantId, _id: { $in: campaignIds } }).select('name'),
-      Creator.find({ tenantId, _id: { $in: changed.map((a) => a.creatorId) } }).select('name phone'),
+      Creator.find({ tenantId, _id: { $in: changed.map((a) => a.creatorId) } }).select('name email'),
     ])
     const template = await getTemplate(tenantId, 'payment_completed')
     const notified = new Set<string>() // campaign buzzer: beberapa baris akun per creator, WA cukup sekali per orang
     for (const a of changed) {
       const creator = creators.find((c) => String(c._id) === String(a.creatorId))
       const campaign = campaigns.find((c) => String(c._id) === String(a.campaignId))
-      if (!creator?.phone || !campaign || notified.has(`${a.campaignId}:${a.creatorId}`)) continue
+      if (!creator || !campaign || notified.has(`${a.campaignId}:${a.creatorId}`)) continue
       notified.add(`${a.campaignId}:${a.creatorId}`)
       const payload = renderTemplate(template, { nama: creator.name, campaign: campaign.name })
-      await enqueueWaMessage({ tenantId: String(tenantId), trigger: 'payment_completed', to: creator.phone, payload, campaignId: String(campaign._id), sender })
+      // WA ke creator dimatikan (pembatasan WhatsApp): email ke creator, CC PIC & Handle by
+      await emailCreatorAndTeam(creator.email, [a], textEmail(`Pembayaran campaign ${campaign.name} | AzeraKOL`, payload))
     }
   }
   for (const a of changed) syncApplicationToSheet(a).catch((err) => console.error('Sheet sync error (creator payment):', err))
