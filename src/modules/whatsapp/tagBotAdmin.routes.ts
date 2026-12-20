@@ -7,7 +7,7 @@ import User from '../users/user.model'
 
 /**
  * Menu WhatsApp Tagging Bot: semua grup yang diikuti nomor platform yang tersambung, nomor mana saja yang ada
- * di tiap grup, dan nomor mana yang menjalankan command tag (!tagall, !tag). Default tidak ada.
+ * di tiap grup, dan nomor mana yang menjalankan command tag (!tagall, !tag). Default nomor community kalau ada di grup.
  */
 const router = Router()
 router.use(requireAuth, requireRole('owner', 'admin'))
@@ -33,7 +33,7 @@ router.get('/', async (_req: AuthRequest, res: Response) => {
       botLabels(bots),
       TagBotAssignment.find().lean(),
     ])
-    const tagBotOf = new Map(assigned.map((a) => [a.groupId, a.botId]))
+    const tagBotOf = new Map(assigned.filter((a) => a.botId !== 'none').map((a) => [a.groupId, a.botId]))
     const byJid = new Map<string, { jid: string; name: string; members: { id: string; label: string; number: string }[]; tagBot: string | null }>()
     for (const { id, groups } of groupsByBot) {
       for (const wg of groups) {
@@ -55,7 +55,8 @@ router.put('/:jid', async (req: AuthRequest, res: Response) => {
     const { jid } = req.params
     const botId = (req.body?.botId || '') as WaBotKey | ''
     if (!botId) {
-      await TagBotAssignment.deleteOne({ groupId: jid })
+      // Disimpan sebagai 'none' (bukan dihapus) supaya default nomor community tidak memasang lagi
+      await TagBotAssignment.updateOne({ groupId: jid }, { botId: 'none' }, { upsert: true })
       res.json({ tagBot: null }); return
     }
     if (!connectedBots().includes(botId)) { res.status(400).json({ message: 'Nomor itu sedang tidak tersambung' }); return }

@@ -9,6 +9,8 @@ import TagBotAssignment from './tagBotAssignment.model'
  */
 
 const AUTO_LEAVE_DAYS = 30
+/** syncTagGroups cuma dijalankan bot community (TAG_BOT di lib/baileys.ts) */
+const DEFAULT_TAG_BOT = 'creator'
 const DAY_MS = 24 * 3600_000
 const SHEET_WEBHOOK_URL = process.env.TAG_BOT_SHEET_WEBHOOK_URL || ''
 const SHEET_WEBHOOK_SECRET = process.env.TAG_BOT_SHEET_WEBHOOK_SECRET || ''
@@ -51,7 +53,7 @@ function participantPhone(p: GroupParticipant): string | undefined {
   return undefined
 }
 
-/** Nomor ini dipilih sebagai tag bot grup itu (menu WhatsApp Tagging Bot). Default tidak ada. */
+/** Nomor ini dipilih sebagai tag bot grup itu (menu WhatsApp Tagging Bot). Default nomor community (lihat doSync). */
 export async function isTagBotFor(jid: string, botId: string): Promise<boolean> {
   return Boolean(await TagBotAssignment.exists({ groupId: jid, botId }))
 }
@@ -147,6 +149,13 @@ async function doSync(io: TagBotIO) {
   const now = new Date()
   const firstRun = (await TagBotGroup.estimatedDocumentCount()) === 0
   const known = new Map((await TagBotGroup.find().lean()).map((g) => [g.groupId, g]))
+  // Default tag bot = nomor community di semua grup yang diikutinya; grup yang sudah dipilih (nomor lain atau
+  // "Tidak ada" = botId 'none') di menu WhatsApp Tagging Bot tidak ditimpa
+  if (all.length) {
+    await TagBotAssignment.bulkWrite(all.map((g) => ({
+      updateOne: { filter: { groupId: g.id }, update: { $setOnInsert: { botId: DEFAULT_TAG_BOT } }, upsert: true },
+    })))
+  }
 
   for (const g of all) {
     const rec = known.get(g.id)
