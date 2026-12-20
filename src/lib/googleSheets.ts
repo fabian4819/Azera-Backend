@@ -536,6 +536,18 @@ export async function writeWorkbookTabs(spreadsheetId: string, tabs: WorkbookTab
       console.error('Sheets addTable error:', (err as Error).message)
     }
   }
+  // Font Lexend 9 di tab bertabel (tab ber-groups sudah lewat format lengkap di bawah); cuma font, format lain tetap
+  const fonts = tabs.flatMap((t) => {
+    const sheetId = sheetIdOf(t.title)
+    return sheetId == null || t.groups ? [] : [{ repeatCell: {
+      range: { sheetId }, cell: { userEnteredFormat: { textFormat: SHEET_FONT } },
+      fields: 'userEnteredFormat.textFormat.fontFamily,userEnteredFormat.textFormat.fontSize',
+    } }]
+  })
+  if (fonts.length) {
+    await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: fonts } })
+      .catch((err) => console.error('Sheets font error:', (err as Error).message))
+  }
   // Tampilan filter siap pakai, dibuat ulang tiap sync supaya ikut ukuran data (filter biasa tidak bisa di range terkunci)
   const views = tabs.flatMap((t) => {
     const sheetId = sheetIdOf(t.title)
