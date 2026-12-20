@@ -130,7 +130,8 @@ async function syncFinanceSheet(tenantId: string): Promise<Record<FinanceScope, 
     ['payment', paymentId, tab(all.map(pick), pick(headers) as string[], [], shown)],
   ]
   for (const [scope, id, t] of files) {
-    await writeWorkbookTabs(id, [t])
+    // Satu file gagal (mis. akses service account dicabut) jangan sampai file lain ikut tidak ter-update
+    try { await writeWorkbookTabs(id, [t]) } catch (err) { console.error(`Sheet sync error (rekap keuangan ${scope}):`, (err as Error).message); continue }
     if (SCOPES[scope].readOnly) continue
     // Patokan polling cadangan (sel dianggap diedit orang kalau beda dari yang terakhir ditulis server)
     lastWritten.set(`${id}:${t.title}`, t.values)
