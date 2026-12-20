@@ -13,6 +13,7 @@ import { lastWritten, WORKBOOK_TABS, CLIENT_TABS, ID_HEADER, RECAP_BY_PIC } from
  */
 const FAST_MS = 20_000
 const SAFETY_MS = 120_000
+const MAX_POLLS_PER_TICK = 8
 const lastPolled = new Map<string, number>()
 
 const str = (v: unknown) => String(v ?? '').trim()
@@ -80,19 +81,24 @@ async function pollOnce(): Promise<void> {
   const campaigns = await Campaign.find({ tenantId: tenant._id, status: { $nin: ['completed', 'cancelled'] }, spreadsheetId: { $exists: true } })
     .select('spreadsheetId clientSpreadsheetId sheetHooks')
   const now = Date.now()
+  const due: { id: string; tabs: string[]; label: string }[] = []
   for (const finance of await financeSheetTargets(String(tenant._id))) {
-    if (now - (lastPolled.get(finance.id) ?? 0) < (finance.hooked ? SAFETY_MS : FAST_MS)) continue
-    lastPolled.set(finance.id, now)
-    await pollSpreadsheet(finance.id, finance.tabs).catch((err) => console.error(`Sheet poll error [rekap keuangan]:`, (err as Error).message))
+    if (now - (lastPolled.get(finance.id) ?? 0) >= (finance.hooked ? SAFETY_MS : FAST_MS)) due.push({ id: finance.id, tabs: finance.tabs, label: 'rekap keuangan' })
   }
   for (const c of campaigns) {
     for (const [id, tabs] of campaignTargets(c)) {
       if (!id) continue
       const every = c.sheetHooks?.includes(id) ? SAFETY_MS : FAST_MS
-      if (now - (lastPolled.get(id) ?? 0) < every) continue
-      lastPolled.set(id, now)
-      await pollSpreadsheet(id, tabs).catch((err) => console.error(`Sheet poll error [${id}]:`, (err as Error).message))
+      if (now - (lastPolled.get(id) ?? 0) >= every) due.push({ id, tabs, label: id })
     }
+  }
+  // Kuota baca Sheets API 60/menit per service account, dipakai juga oleh sync tulis: polling dibatasi
+  // MAX_POLLS_PER_TICK per 20 dtk (~24 baca/menit), yang paling lama belum dicek duluan.
+  // ponytail: banyak sheet tanpa pemicu = jeda polling per sheet makin panjang; pasang pemicu Apps Script kalau perlu cepat.
+  due.sort((a, b) => (lastPolled.get(a.id) ?? 0) - (lastPolled.get(b.id) ?? 0))
+  for (const t of due.slice(0, MAX_POLLS_PER_TICK)) {
+    lastPolled.set(t.id, now)
+    await pollSpreadsheet(t.id, t.tabs).catch((err) => console.error(`Sheet poll error [${t.label}]:`, (err as Error).message))
   }
 }
 
