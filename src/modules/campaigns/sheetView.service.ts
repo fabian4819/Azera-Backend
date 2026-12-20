@@ -388,6 +388,9 @@ export async function buildClientApplicantsView(tenantId: Types.ObjectId | strin
   }
 }
 
+/** Kolom tab Pendaftar yang boleh dilihat sesama creator / PIC di dashboard (lihat buildPortalView) */
+const PORTAL_APPLICANT_KEY = /^(Niche|Provinsi|Kota|Usia|Gender|Recent Views Threads|Gabungan|avg:|(Username|Link|Followers|Avg Likes|Avg Comments) )/
+
 /** Sel portal: draft creator lain disamarkan (belum tayang). Status review dikirim mentah, frontend
  * yang menampilkan badge + catatan revisi (rows[].notes). */
 function portalCell(key: string, v: Cell, isMine: boolean): Cell {
@@ -418,16 +421,23 @@ export async function buildPortalView(tenantId: Types.ObjectId | string, campaig
   const master = masterRows(campaign, data)
   const fullById = new Map(master.accepted.map((a, i) => [String(a._id), master.values[i]]))
   const accepted = [...master.accepted].sort((a, b) => Number(isMineRow(b)) - Number(isMineRow(a)))
+  // Creator & PIC: info akun dari tab Pendaftar (niche, domisili, usia, gender, akun + followers + avg per platform)
+  // disisipkan setelah kolom Creator. Data pribadi/internal (WA, email, jawaban form, catatan admin, kurasi) tidak ikut.
+  const extra = viewer.role === 'client' ? null : applicantsTable(campaign, data)
+  const extraCols = extra ? extra.columns!.map((c, i) => ({ key: c.key, i, label: extra.headers[i] })).filter((c) => PORTAL_APPLICANT_KEY.test(c.key)) : []
+  const extraById = new Map((extra?.rowIds ?? []).map((id, r) => [id, extra!.rows[r]]))
+  const at = visible.findIndex((x) => x.c.key === 'Creator') + 1
+  const merge = <T,>(base: T[], add: T[]) => [...base.slice(0, at), ...add, ...base.slice(at)]
   return {
-    headers: visible.map((x) => x.c.label),
-    columns: visible.map((x) => ({
+    headers: merge(visible.map((x) => x.c.label), extraCols.map((c) => c.label)),
+    columns: merge<{ key: string; progressId?: string; kind?: CellKind; editable: boolean; review?: 'draft' | 'post' }>(visible.map((x) => ({
       key: x.c.key,
       progressId: x.c.progress?.id ?? BASE_SUBMISSION_COLUMNS[x.c.key]?.id,
       kind: columnKind(x.c),
       editable: viewer.role === 'creator' && x.access === 'edit',
       // Kolom status review: badge + catatan revisi di semua dashboard, tombol approve/revisi cuma di client
       review: !x.c.progress && BASE_SUBMISSION_COLUMNS[x.c.key]?.review ? BASE_SUBMISSION_COLUMNS[x.c.key].type : undefined,
-    })),
+    })), extraCols.map((c) => ({ key: `applicant:${c.key}`, kind: c.key.startsWith('Link ') ? 'link' as CellKind : undefined, editable: false }))),
     rows: accepted.map((a) => {
       const full = fullById.get(String(a._id)) ?? []
       const isMine = isMineRow(a)
@@ -435,7 +445,8 @@ export async function buildPortalView(tenantId: Types.ObjectId | string, campaig
       return {
         id: String(a._id),
         mine: isMine,
-        cells: visible.map((x) => portalCell(x.c.key, full[x.i] ?? '', viewer.role !== 'creator' || isMine)),
+        cells: merge(visible.map((x) => portalCell(x.c.key, full[x.i] ?? '', viewer.role !== 'creator' || isMine)),
+          extraCols.map((c) => extraById.get(String(a._id))?.[c.i] ?? '')),
         // Catatan revisi creator lain tidak dibagikan ke sesama creator
         notes: viewer.role !== 'creator' || isMine
           ? { draft: subs.find((s) => s.type === 'draft')?.revisionNotes, post: subs.find((s) => s.type === 'post')?.revisionNotes }
