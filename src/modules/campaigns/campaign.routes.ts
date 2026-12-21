@@ -733,6 +733,10 @@ router.patch('/:id', async (req: AuthRequest, res: Response) => {
       const pending = await Application.find({ tenantId: req.auth!.tenantId, campaignId: campaign._id, status: 'pending' }).select('_id')
       for (const a of pending) await decideApplication(req.auth!.tenantId!, String(a._id), 'accepted')
     }
+    // Ganti ke "All approval by AZERA": keputusan client disamakan dengan keputusan admin yang sudah ada
+    if (campaign.approvalFlow === 'azera_only' && before.approvalFlow !== 'azera_only') {
+      await Application.updateMany({ tenantId: req.auth!.tenantId, campaignId: campaign._id }, [{ $set: { clientApprovalStatus: '$status' } }])
+    }
     // Nama diganti: folder & spreadsheet di Drive ikut (judul dipakai saat dibuat, lihat campaignWorkbook.service.ts).
     // Sinkron sheet pakai ID, jadi aman; link apply (applySlug) sengaja tidak berubah supaya link yang sudah disebar tetap jalan.
     if (campaign.name !== before.name) {

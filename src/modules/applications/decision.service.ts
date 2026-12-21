@@ -20,6 +20,12 @@ export async function decideApplication(
     { new: true },
   ).populate('creatorId').populate('picUserId', 'name email')
   if (!application) return null
+  // Skema "All approval by AZERA": keputusan admin sekaligus jadi keputusan client (tahap 2 otomatis)
+  const flow = (await Campaign.findById(application.campaignId).select('approvalFlow').lean())?.approvalFlow
+  if (flow === 'azera_only') {
+    await Application.updateOne({ _id: application._id }, { clientApprovalStatus: status })
+    application.clientApprovalStatus = status
+  }
   let generatedPassword: string | undefined
   if (status === 'accepted') {
     const creator = await Creator.findOne({ _id: application.creatorId, tenantId })
@@ -39,6 +45,8 @@ export async function decideApplication(
 export async function clientDecideApplication(
   tenantId: Types.ObjectId | string, campaignId: Types.ObjectId | string, applicationId: string, status: Decision,
 ): Promise<IApplication | null> {
+  // Skema "All approval by AZERA": client tidak memutuskan
+  if ((await Campaign.findById(campaignId).select('approvalFlow').lean())?.approvalFlow === 'azera_only') return null
   const application = await Application.findOneAndUpdate(
     { _id: applicationId, tenantId, campaignId, status: 'accepted' },
     { clientApprovalStatus: status },

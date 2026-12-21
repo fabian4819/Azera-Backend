@@ -27,7 +27,7 @@ export type WorkflowStage = (typeof WORKFLOW_STAGES)[number]
  * field inti supaya Smart Curation (yang baca dari Creator, bukan dari sini)
  * tidak perlu berubah.
  */
-export const APPROVAL_FLOWS = ['two_step', 'client_only'] as const
+export const APPROVAL_FLOWS = ['two_step', 'client_only', 'azera_only'] as const
 export type ApprovalFlow = (typeof APPROVAL_FLOWS)[number]
 
 export type CustomFieldType = 'text' | 'textarea' | 'number' | 'select' | 'checkbox' | 'file'
@@ -183,7 +183,8 @@ export interface ICampaign extends Document {
   customFields: ICustomField[]
   applyFields: IApplyFields
   /** Skema lolos creator: 'two_step' = kurasi admin lalu client (default); 'client_only' = pendaftar langsung
-   * masuk Listing client (tahap 1 otomatis), admin tidak memutuskan, tab Pendaftar ikut keputusan client. */
+   * masuk Listing client (tahap 1 otomatis), admin tidak memutuskan, tab Pendaftar ikut keputusan client;
+   * 'azera_only' = admin yang memutuskan semuanya, keputusan admin otomatis jadi keputusan client (tahap 2). */
   approvalFlow: ApprovalFlow
   /** Spreadsheet Google milik campaign ini (tab Master/Pendaftar/Report/Recap), lihat campaignWorkbook.service.ts */
   spreadsheetId?: string
