@@ -309,6 +309,12 @@ export async function renameDriveFile(fileId: string, name: string): Promise<voi
   await auth.request({ url: `https://www.googleapis.com/drive/v3/files/${fileId}`, method: 'PATCH', params: { supportsAllDrives: true, fields: 'id' }, data: { name } })
 }
 
+/** Buang file/folder Drive ke Sampah (bisa dipulihkan 30 hari), dipakai saat campaign dihapus */
+export async function trashDriveFile(fileId: string): Promise<void> {
+  if (!getSheetsClient() || !auth) return
+  await auth.request({ url: `https://www.googleapis.com/drive/v3/files/${fileId}`, method: 'PATCH', params: { supportsAllDrives: true, fields: 'id' }, data: { trashed: true } })
+}
+
 /** Pindahkan file Drive ke folder lain (dipakai: spreadsheet campaign lama yang dibuat di root Shared Drive). */
 export async function moveDriveFile(fileId: string, folderId: string): Promise<void> {
   if (!getSheetsClient() || !auth) return
