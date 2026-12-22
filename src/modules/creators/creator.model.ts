@@ -25,6 +25,8 @@ export interface ICreator extends Document {
   tenantId: Types.ObjectId
   name: string
   phone: string
+  /** Nomor WA lama: daftar campaign dengan email yang sama tapi nomor beda = profil yang sama, nomor diganti yang baru */
+  previousPhones?: string[]
   password?: string
   email?: string
   /** Opsional, creator hasil import historis (AD-28) mungkin belum punya data ini */
@@ -85,6 +87,7 @@ const CreatorSchema = new Schema<ICreator>(
   {
     name: { type: String, required: true },
     phone: { type: String, required: true },
+    previousPhones: { type: [String], default: undefined },
     password: String,
     email: String,
     gender: { type: String, enum: ['male', 'female_hijab', 'female_non_hijab'] },

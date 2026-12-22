@@ -434,12 +434,19 @@ router.post('/:slug/apply', async (req: Request, res: Response) => {
     // Nomor tersimpan beragam format (08…, +62…, 62…, 8…): cocokkan semua bentuk, kalau tidak creator lama
     // yang dulu daftar pakai +62 dianggap orang baru lalu ditolak "email sudah terdaftar"
     let creator = await Creator.findOne({ tenantId: tenant._id, phone: { $in: phoneVariants(phone) } })
-    const emailOwner = await Creator.findOne({ tenantId: tenant._id, email })
-    if (emailOwner && String(emailOwner._id) !== String(creator?._id)) {
-      // Creator ganti nomor WA: kasih petunjuk nomor lama (disamarkan, cuma 3 digit terakhir) supaya bisa daftar pakai nomor itu
-      const hint = String(emailOwner.phone || '').replace(/\D/g, '').slice(-3)
-      res.status(409).json({ message: `Email ini sudah terdaftar dengan nomor WA lain (berakhiran ...${hint}). Daftar pakai nomor WA itu, atau gunakan email lain. Hubungi tim kami kalau nomor lama sudah tidak aktif.` })
-      return
+    // Email sama tapi nomor beda (salah ketik dulu / ganti nomor) = orang yang sama: pakai profil pemilik email,
+    // nomor diganti yang baru, nomor lama disimpan di previousPhones. Kalau nomornya cocok profil lain, profil
+    // nomor itu yang dipakai (emailnya tidak diubah, email unik per profil).
+    let matchedByEmailOnly = false
+    if (!creator) {
+      const emailOwner = await Creator.findOne({ tenantId: tenant._id, email })
+      if (emailOwner) {
+        console.log(`Apply: email cocok creator ${emailOwner._id}, nomor WA diganti (lama berakhiran ${emailOwner.phone.slice(-3)})`)
+        emailOwner.previousPhones = [...new Set([...(emailOwner.previousPhones || []), emailOwner.phone])]
+        emailOwner.phone = phone
+        creator = emailOwner
+        matchedByEmailOnly = true
+      }
     }
     // Satu akun sosmed cuma boleh daftar sekali per campaign, walau pakai nomor WA/email lain
     const dupe = await findDuplicateSocial(tenant._id, campaign._id, limits ? buzzerAccounts : socials, creator?._id)
@@ -455,7 +462,8 @@ router.post('/:slug/apply', async (req: Request, res: Response) => {
     if (!creator) {
       creator = await Creator.create({ tenantId: tenant._id, name, phone, email, source: 'campaign' })
     } else if (!creator.email) {
-      creator.email = email
+      // Email unik per profil: kalau sudah milik profil lain, profil nomor ini dibiarkan tanpa email
+      if (!(await Creator.exists({ tenantId: tenant._id, email }))) creator.email = email
     } else if (req.body.updateName === true && creator.email === email && name !== creator.name) {
       // Creator memilih "pakai nama yang barusan diketik" di form, hanya kalau WA & email sama-sama cocok
       creator.name = name.slice(0, 120)
@@ -463,7 +471,10 @@ router.post('/:slug/apply', async (req: Request, res: Response) => {
     // Data terbaru dari form menimpa profil: niche & domisili, akun per platform diganti (platform lain dibiarkan)
     if (niches.length) creator.niches = niches
     if (askDomicile) creator.domicile = { ...(creator.domicile || {}), province, city }
-    creator.socials = [...(creator.socials || []).filter((s) => !campaignPlatforms.includes(s.platform)), ...socials]
+    // Cocok lewat email saja: akun sosmed yang sudah ada tidak ditimpa (cegah orang lain mengetik email creator), cuma platform yang belum ada ditambah
+    creator.socials = matchedByEmailOnly
+      ? [...(creator.socials || []), ...socials.filter((s) => !(creator!.socials || []).some((o) => o.platform === s.platform))]
+      : [...(creator.socials || []).filter((s) => !campaignPlatforms.includes(s.platform)), ...socials]
     await creator.save()
 
     // Biasa: satu pendaftaran. Buzzer: satu pendaftaran per akun, kurasi per akun (min. followers dicek per akun).
