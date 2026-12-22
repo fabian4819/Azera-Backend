@@ -8,7 +8,7 @@ import PicUser from '../pic/pic.model'
 import SocialSnapshot from '../extension/socialSnapshot.model'
 import '../../models/Brand' // daftarkan model untuk populate('brandId')
 import { evaluateTable } from '../../lib/formula'
-import { campaignSheetColumns, campaignSheetRow, creatorAccess, progressKind, CellKind, SheetColumn, BASE_SUBMISSION_COLUMNS, isFullyApproved, paymentStatusLabel } from '../../lib/sheetSync.service'
+import { campaignSheetColumns, campaignSheetRow, creatorAccess, progressKind, CellKind, SheetColumn, BASE_SUBMISSION_COLUMNS, isFullyApproved, paymentStatusLabel, isEmailColumn } from '../../lib/sheetSync.service'
 import { portalUrl } from './progress.service'
 
 /**
@@ -367,10 +367,15 @@ export async function buildSheetView(tenantId: Types.ObjectId | string, campaign
 /** Kolom yang disembunyikan dari client (dashboard & sheet client). Diatur admin per kolom di header Master
  * Sheet (Campaign.clientHiddenColumns); default data internal AZERA: kontak creator, PIC, Handle by, hasil kurasi, konfirmasi talent. */
 export const DEFAULT_CLIENT_HIDDEN = ['WhatsApp', 'Email', 'PIC/Partner', 'Handle By', 'Hasil Kurasi', 'Alasan Kurasi', 'Konfirmasi talent']
-export const clientHiddenSet = (campaign: ICampaign) => new Set(campaign.clientHiddenColumns ?? [
-  ...DEFAULT_CLIENT_HIDDEN,
-  // Pertanyaan "Konfirmasi talent" lama bisa beda huruf besar/kecil, ikut disembunyikan
-  ...(campaign.customFields || []).filter((f) => /konfirmasi talent/i.test(f.label || '')).map((f) => f.label),
+export const clientHiddenSet = (campaign: ICampaign) => new Set([
+  ...(campaign.clientHiddenColumns ?? [
+    ...DEFAULT_CLIENT_HIDDEN,
+    // Pertanyaan "Konfirmasi talent" lama bisa beda huruf besar/kecil, ikut disembunyikan
+    ...(campaign.customFields || []).filter((f) => /konfirmasi talent/i.test(f.label || '')).map((f) => f.label),
+  ]),
+  // Email selalu disembunyikan dari client, tidak bisa dibuka admin (key Master & label tab Pendaftar)
+  'Email',
+  ...(campaign.customFields || []).filter((f) => isEmailColumn({ key: '', label: f.label })).flatMap((f) => [`custom:${f.id}`, f.label]),
 ])
 
 /** Tab "Listing" di dashboard client (stage 2): kandidat yang sudah lolos stage 1 (admin), badge &

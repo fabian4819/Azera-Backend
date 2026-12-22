@@ -253,7 +253,12 @@ const DEFAULT_VIEW_COLUMNS = new Set(['Creator', 'Status Aplikasi', 'PIC/Partner
 /** Kolom sistem yang boleh diberi akses 'edit' (creator isi sendiri di barisnya): Draft, Link Posting, Insight. */
 export const isCreatorEditableBase = (key: string) => Boolean(BASE_SUBMISSION_COLUMNS[key]?.id)
 
+/** Kolom email (bawaan atau pertanyaan custom berlabel email): data pribadi, TIDAK PERNAH tampil di portal
+ * creator, dashboard PIC/Handle by, maupun dashboard & sheet client, walau admin membuka aksesnya. */
+export const isEmailColumn = (col: { key: string; label?: string }) => col.key === 'Email' || /\be-?mail\b/i.test(col.label || '')
+
 export function creatorAccess(campaign: ICampaign, col: SheetColumn): CreatorAccess {
+  if (isEmailColumn(col)) return 'hidden'
   if (col.progress) return col.progress.creatorAccess
   const set = campaign.columnAccess?.get?.(col.key)
   if (set) return set === 'edit' && !isCreatorEditableBase(col.key) ? 'view' : set
