@@ -5,7 +5,7 @@ import crypto from 'crypto'
 import { Types } from 'mongoose'
 import Campaign, { ICampaign, findCampaignBySlug, buzzerLimits } from './campaign.model'
 import { creatorViewFor } from '../applications/applicationScope'
-import Creator, { type SocialPlatform } from '../creators/creator.model'
+import Creator, { phoneVariants, type SocialPlatform } from '../creators/creator.model'
 import Application from '../applications/application.model'
 import PicUser from '../pic/pic.model'
 import { runSmartCuration } from '../applications/curation.service'
@@ -431,10 +431,14 @@ router.post('/:slug/apply', async (req: Request, res: Response) => {
     }
 
     // Duplikat (nomor WA sama) → link ke Creator profile eksisting, bukan bikin baru
-    let creator = await Creator.findOne({ tenantId: tenant._id, phone })
+    // Nomor tersimpan beragam format (08…, +62…, 62…, 8…): cocokkan semua bentuk, kalau tidak creator lama
+    // yang dulu daftar pakai +62 dianggap orang baru lalu ditolak "email sudah terdaftar"
+    let creator = await Creator.findOne({ tenantId: tenant._id, phone: { $in: phoneVariants(phone) } })
     const emailOwner = await Creator.findOne({ tenantId: tenant._id, email })
     if (emailOwner && String(emailOwner._id) !== String(creator?._id)) {
-      res.status(409).json({ message: 'Email ini sudah terdaftar dengan nomor WA lain. Gunakan email lain, atau hubungi tim kami kalau ini email kamu.' })
+      // Creator ganti nomor WA: kasih petunjuk nomor lama (disamarkan, cuma 3 digit terakhir) supaya bisa daftar pakai nomor itu
+      const hint = String(emailOwner.phone || '').replace(/\D/g, '').slice(-3)
+      res.status(409).json({ message: `Email ini sudah terdaftar dengan nomor WA lain (berakhiran ...${hint}). Daftar pakai nomor WA itu, atau gunakan email lain. Hubungi tim kami kalau nomor lama sudah tidak aktif.` })
       return
     }
     // Satu akun sosmed cuma boleh daftar sekali per campaign, walau pakai nomor WA/email lain

@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express'
 import bcrypt from 'bcryptjs'
 import { connectDB } from '../../db/connect'
 import User from '../users/user.model'
-import Creator from '../creators/creator.model'
+import Creator, { phoneVariants } from '../creators/creator.model'
 import { getDefaultTenant } from '../tenants/defaultTenant'
 import { signStaffToken, signCreatorToken } from '../../middleware/auth'
 
@@ -47,7 +47,7 @@ creatorAuthRouter.get('/check-phone', async (req: Request, res: Response) => {
       return
     }
     const tenant = await getDefaultTenant()
-    const creator = await Creator.findOne({ tenantId: tenant._id, phone })
+    const creator = await Creator.findOne({ tenantId: tenant._id, phone: { $in: phoneVariants(phone) } })
     res.json({ registered: !!creator, hasEmail: !!creator?.email })
   } catch {
     res.status(500).json({ message: 'Server error' })
@@ -71,7 +71,7 @@ creatorAuthRouter.post('/register-password', async (req: Request, res: Response)
       return
     }
     const tenant = await getDefaultTenant()
-    const creator = await Creator.findOne({ tenantId: tenant._id, phone })
+    const creator = await Creator.findOne({ tenantId: tenant._id, phone: { $in: phoneVariants(phone) } })
     if (!creator) {
       res.status(404).json({ message: 'Nomor WA belum terdaftar. Daftar dulu lewat form KOL.' })
       return
@@ -99,7 +99,7 @@ creatorAuthRouter.post('/login', async (req: Request, res: Response) => {
     await connectDB()
     const { phone, password } = req.body
     const tenant = await getDefaultTenant()
-    const creator = await Creator.findOne({ tenantId: tenant._id, phone })
+    const creator = await Creator.findOne({ tenantId: tenant._id, phone: { $in: phoneVariants(phone) } })
     if (!creator || !creator.password) {
       res.status(401).json({ message: 'Invalid credentials' })
       return

@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express'
 import { connectDB } from '../../db/connect'
 import { getDefaultTenant } from '../tenants/defaultTenant'
-import Creator from './creator.model'
+import Creator, { phoneVariants } from './creator.model'
 import { sendEmail } from '../../lib/email'
 import { creatorRegistrationEmail } from '../../lib/emailTemplates'
 import { syncCreatorToSheet } from '../../lib/sheetSync.service'
@@ -16,7 +16,7 @@ router.get('/exists', async (req: Request, res: Response) => {
     const tenant = await getDefaultTenant()
     const phone = String(req.query.phone || '').trim()
     if (!phone) { res.status(400).json({ message: 'phone wajib diisi' }); return }
-    const creator = await Creator.findOne({ tenantId: tenant._id, phone })
+    const creator = await Creator.findOne({ tenantId: tenant._id, phone: { $in: phoneVariants(phone) } })
     res.json({ exists: !!creator })
   } catch {
     res.status(500).json({ message: 'Server error' })
@@ -33,7 +33,7 @@ router.get('/lookup', async (req: Request, res: Response) => {
     const phone = String(req.query.phone || '').trim()
     const email = String(req.query.email || '').trim().toLowerCase()
     const [byPhone, byEmail] = await Promise.all([
-      phone ? Creator.findOne({ tenantId: tenant._id, phone }).select('name email') : null,
+      phone ? Creator.findOne({ tenantId: tenant._id, phone: { $in: phoneVariants(phone) } }).select('name email') : null,
       email ? Creator.findOne({ tenantId: tenant._id, email }).select('_id') : null,
     ])
     const sameCreator = Boolean(byPhone && byEmail && String(byPhone._id) === String(byEmail._id))
@@ -64,7 +64,7 @@ router.post('/register', async (req: Request, res: Response) => {
       return
     }
 
-    let creator = await Creator.findOne({ tenantId: tenant._id, phone })
+    let creator = await Creator.findOne({ tenantId: tenant._id, phone: { $in: phoneVariants(phone) } })
     if (creator) {
       res.status(200).json({ message: 'Kamu sudah pernah mendaftar sebelumnya. Tim kami akan segera menghubungi.', id: creator._id, alreadyExists: true })
       return

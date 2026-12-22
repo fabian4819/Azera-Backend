@@ -20,7 +20,7 @@ import Brand from '../../models/Brand'
 import { exactName } from '../imports/import.service'
 import DocumentModel from '../documents/document.model'
 import Application from '../applications/application.model'
-import Creator from '../creators/creator.model'
+import Creator, { phoneVariants } from '../creators/creator.model'
 import PicUser from '../pic/pic.model'
 import { requestBankInfoFromPics } from '../pic/picPayment.service'
 import { requestBankInfoFromCreators } from '../applications/creatorPayment.service'
@@ -174,12 +174,6 @@ const BULK_PLATFORMS = ['instagram', 'tiktok', 'threads', 'x'] as const
 function socialUsername(v: string): string {
   const m = v.match(/^(?:https?:\/\/)?(?:www\.|m\.|vt\.)?[a-z.]+\.(?:com|net)\/@?([^/?#\s]+)/i)
   return (m ? m[1] : v).replace(/^@+/, '').trim().slice(0, 80)
-}
-/** Variasi penulisan nomor WA yang sama (0812.. / 62812.. / +62812..), nomor di DB tersimpan apa adanya dari form */
-function phoneVariants(raw: string): string[] {
-  const d = raw.replace(/\D/g, '')
-  const local = d.startsWith('62') ? d.slice(2) : d.startsWith('0') ? d.slice(1) : d
-  return [...new Set([raw, d, `0${local}`, `62${local}`, `+62${local}`])]
 }
 
 /** Admin: tambah banyak pendaftar sekaligus (paste dari spreadsheet). Masuk tab Pendaftar sebagai pending,

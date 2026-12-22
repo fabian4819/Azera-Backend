@@ -165,4 +165,12 @@ CreatorSchema.index(
   { unique: true, partialFilterExpression: { email: { $type: 'string' } }, name: 'tenantId_1_email_1_partial' }
 )
 
+/** Variasi penulisan nomor WA yang sama (0812.. / 62812.. / +62812.. / 812..), nomor di DB tersimpan apa adanya
+ * dari form, jadi cari creator pakai `phone: { $in: phoneVariants(x) }`, jangan cocok persis. */
+export function phoneVariants(raw: string): string[] {
+  const d = raw.replace(/\D/g, '')
+  const local = d.startsWith('62') ? d.slice(2) : d.startsWith('0') ? d.slice(1) : d
+  return [...new Set([raw, d, local, `0${local}`, `62${local}`, `+62${local}`])]
+}
+
 export default mongoose.model<ICreator>('Creator', CreatorSchema)
