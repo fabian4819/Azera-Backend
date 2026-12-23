@@ -156,6 +156,8 @@ router.post('/', async (req: AuthRequest, res: Response) => {
       approvalFlow: APPROVAL_FLOWS.includes(approvalFlow) ? approvalFlow : 'two_step',
       ...(applyFields ? { applyFields: sanitizeApplyFields(applyFields) } : {}),
       applySlug: slugify(name),
+      // Pendaftaran langsung dibuka: link apply biasanya langsung disebar, form tertutup = creator lihat "pendaftaran ditutup"
+      applyOpen: true,
       accessCode: generateAccessCode(),
     })
     scheduleWorkbookSync(req.auth!.tenantId, campaign._id)
@@ -166,7 +168,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
 })
 
 // Duplikat campaign sebagai template job baru: kriteria, form apply, kolom progress, fee & PIC ikut;
-// broadcast (link apply lama), link grup, status & data pendaftar tidak ikut.
+// broadcast (link apply lama), link grup & status tidak ikut; pendaftaran selalu dibuka di campaign baru.
 const SKIP_ON_DUPLICATE = ['name', 'briefContent', 'waGroupLink', 'status', 'applyOpen']
 type BulkApplicantRow = { name?: string; phone?: string; email?: string; handleBy?: string; instagram?: string; tiktok?: string; threads?: string; x?: string }
 const BULK_PLATFORMS = ['instagram', 'tiktok', 'threads', 'x'] as const
@@ -270,6 +272,8 @@ router.post('/:id/duplicate', async (req: AuthRequest, res: Response) => {
       tenantId, brandId: src.brandId, name,
       ...Object.fromEntries(EDITABLE_FIELDS.filter((f) => !SKIP_ON_DUPLICATE.includes(f) && copy[f] !== undefined).map((f) => [f, copy[f]])),
       applySlug: slugify(name),
+      // Campaign hasil duplikat juga langsung buka pendaftaran (dulu ikut default tertutup, form "tutup sendiri")
+      applyOpen: true,
       accessCode: generateAccessCode(),
     })
     await PicUser.updateMany({ tenantId, campaignIds: src._id }, { $addToSet: { campaignIds: campaign._id } })
